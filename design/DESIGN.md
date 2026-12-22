@@ -16,7 +16,7 @@ Pembacaan: aplikasi presensi karyawan kantor di Indonesia (mobile, dipakai sekal
 Plus Jakarta Sans, satu keluarga. Dirancang untuk Jakarta oleh Tokotype; bentuknya membulat seperti wordmark Hadirku. Skala: 12, 14, 16, 21, 24, 36, 48. Bobot: Regular untuk isi, SemiBold untuk label, ExtraBold untuk jam dan judul. Tanpa huruf kapital semua, tanpa label kecil di atas judul.
 
 ## Motif
-Batang membulat pada huruf H di logo menjadi lintasan hari: pil horizontal 08.00 sampai 17.00 dengan penanda jam sekarang. Muncul di beranda mobile dan di baris karyawan dashboard. Centang logo hanya dipakai saat absen berhasil.
+Batang membulat pada huruf H di logo menjadi bilah jam kerja: pil horizontal 08.00 sampai 17.00 dengan penanda jam sekarang. Muncul di beranda mobile dan di baris karyawan dashboard. Centang logo hanya dipakai saat absen berhasil.
 
 ## Tata letak
 - Mobile: panel biru penuh di atas (satu titik fokus: jam dan tombol absen), lembar putih di bawahnya. Rata kiri.
@@ -25,5 +25,19 @@ Batang membulat pada huruf H di logo menjadi lintasan hari: pil horizontal 08.00
 ## Keputusan yang direvisi dari draf pertama
 - Hijau dan latar krem dibuang: tidak berasal dari logo dan termasuk palet bawaan AI.
 - String meta yang digabung titik tengah ("A · B") diganti baris terpisah.
-- Nama karyawan memakai akun seed `users.json` (Pengguna Demo 01–20) dan kantor `Kantor Demo` radius 50 m, bukan nama karangan.
+- Nama karyawan memakai akun contoh `users.json` (Pengguna Demo 01–20) dan kantor `Kantor Demo` radius 50 m, bukan nama karangan.
 - Tema terang saja: dipakai di luar ruangan pada siang hari, dan logo resmi berlatar biru terang.
+
+## Istilah
+Pakai istilah yang umum di kantor Indonesia, bukan terjemahan kata per kata.
+
+| Pakai | Hindari |
+| --- | --- |
+| Jatah cuti | Saldo cuti, sisa cuti |
+| Perlu persetujuan | Antrean persetujuan |
+| Tahap persetujuan, bertahap | Langkah, rantai, berjenjang |
+| Struktur atasan, atasan | Hierarki |
+| Tanpa keterangan | Belum ada kabar |
+| Terdaftar, reset perangkat | Terikat, lepas perangkat |
+| Pengaturan kantor | Kantor & kebijakan |
+| Excel | XLSX (di layar) |
