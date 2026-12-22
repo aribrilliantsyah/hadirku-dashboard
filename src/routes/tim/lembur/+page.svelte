@@ -1,0 +1,230 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { api, get } from '#lib/api.js';
+	import { session } from '#lib/session.svelte.js';
+	import { Resource, Action } from '#lib/resource.svelte.js';
+	import { dateShort, dateLong, todayISO, time, duration, minutesBetween } from '#lib/format.js';
+	import type { NamedSubmission, TeamMember } from '#lib/types.js';
+	import Loaded from '#lib/components/Loaded.svelte';
+	import Avatar from '#lib/components/Avatar.svelte';
+	import StatusChip from '#lib/components/StatusChip.svelte';
+	import Dialog from '#lib/components/Dialog.svelte';
+	import ApprovalSteps from '#lib/components/ApprovalSteps.svelte';
+	import NoAccess from '#lib/components/NoAccess.svelte';
+
+	// Overtime the signed-in supervisor filed for direct reports.
+	const data = new Resource(async () => {
+		const [all, team] = await Promise.all([get<NamedSubmission[]>('/submissions'), get<TeamMember[]>('/team')]);
+		session.team = team;
+		return {
+			filed: all.filter((s) => s.kind === 'overtime' && s.submitted_by === session.me?.id && s.user_id !== session.me?.id),
+			team
+		};
+	});
+
+	let formOpen = $state(page.url.searchParams.has('ajukan'));
+	let picked = $state<number[]>([]);
+	let day = $state(todayISO());
+	let reason = $state('');
+	const submit = new Action();
+	let result = $state<{ ok: string[]; failed: string[] } | null>(null);
+
+	// One request per member; the API files each through that member's approval steps.
+	async function send(e: SubmitEvent) {
+		e.preventDefault();
+		if (!picked.length) return;
+		const ok: string[] = [];
+		const failed: string[] = [];
+		await submit.run(async () => {
+			for (const id of picked) {
+				const name = data.data?.team.find((m) => m.id === id)?.name ?? `#${id}`;
+				try {
+					await api('POST', '/submissions', { kind: 'overtime', user_id: id, work_date: day, reason: reason.trim() });
+					ok.push(name);
+				} catch (err) {
+					failed.push(`${name}: ${(err as Error).message}`);
+				}
+			}
+		});
+		result = { ok, failed };
+		if (!failed.length) {
+			formOpen = false;
+			picked = [];
+			reason = '';
+		}
+		data.reload();
+	}
+
+	const act = new Action();
+	async function cancel(s: NamedSubmission) {
+		if (!confirm(`Batalkan lembur ${s.user_name} tanggal ${dateShort(s.work_date)}?`)) return;
+		if (await act.run(() => api('POST', `/submissions/${s.id}/decision`, { status: 'cancelled' }), 'Pengajuan lembur dibatalkan.')) data.reload();
+	}
+
+	let detail = $state<NamedSubmission | null>(null);
+	let detailOpen = $state(false);
+	let next = $derived(session.me?.supervisor_name ? `${session.me!.supervisor_name}, lalu HRD` : 'HRD');
+</script>
+
+{#if !session.leads}
+	<NoAccess who="atasan yang punya anggota tim" />
+{:else}
+	<div class="page-head">
+		<div>
+			<h1>Lembur tim</h1>
+			<p>Lembur anggota tim diajukan oleh Anda, lalu disetujui oleh {next}.</p>
+		</div>
+		<button class="btn primary" type="button" onclick={() => ((formOpen = true), (result = null))}>Ajukan lembur</button>
+	</div>
+
+	{#if result && result.ok.length}
+		<div class="notice info" role="status">Lembur diajukan untuk {result.ok.join(', ')}.</div>
+	{/if}
+	{#if act.error}<div class="notice error" role="alert">{act.error}</div>{/if}
+	{#if act.done}<div class="notice info" role="status">{act.done}</div>{/if}
+
+	<Loaded resource={data} what="lembur tim">
+		{#if data.data?.filed.length}
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr><th>Anggota</th><th>Tanggal</th><th>Pekerjaan</th><th>Durasi</th><th>Status</th><th><span class="sr-only">Aksi</span></th></tr>
+					</thead>
+					<tbody>
+						{#each data.data.filed as s (s.id)}
+							<tr>
+								<td><div class="person"><Avatar name={s.user_name} /><strong>{s.user_name}</strong></div></td>
+								<td>{dateShort(s.work_date)}</td>
+								<td class="reason">{s.reason}</td>
+								<td>
+									{#if s.overtime_start && s.overtime_end}
+										{duration(minutesBetween(s.overtime_start, s.overtime_end))}
+									{:else if s.overtime_start}
+										Mulai {time(s.overtime_start)}
+									{:else}
+										<span class="muted">-</span>
+									{/if}
+								</td>
+								<td><StatusChip status={s.status} /></td>
+								<td class="row-act">
+									{#if s.status === 'pending'}
+										<button class="link danger" type="button" disabled={act.busy} onclick={() => cancel(s)}>Batalkan</button>
+									{/if}
+									<button class="link" type="button" onclick={() => ((detail = s), (detailOpen = true))}>Tahap</button>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{:else}
+			<p class="empty card">
+				<strong>Belum ada lembur yang Anda ajukan.</strong>
+				Pilih anggota tim dan tanggalnya dari tombol Ajukan lembur.
+			</p>
+		{/if}
+	</Loaded>
+
+	<Dialog bind:open={formOpen} title="Ajukan lembur untuk tim">
+		<form class="stack" onsubmit={send}>
+			{#if result?.failed.length}
+				<div class="notice error" role="alert">
+					<div>
+						<strong>Sebagian gagal diajukan.</strong>
+						{#each result.failed as f (f)}<div>{f}</div>{/each}
+					</div>
+				</div>
+			{/if}
+			<fieldset>
+				<legend>Anggota tim</legend>
+				{#each data.data?.team ?? [] as m (m.id)}
+					<label class="check member">
+						<input type="checkbox" value={m.id} bind:group={picked} />
+						<Avatar name={m.name} size={26} />
+						{m.name}
+					</label>
+				{/each}
+			</fieldset>
+			<label class="field">
+				Tanggal lembur
+				<input type="date" bind:value={day} required />
+				<span class="hint">{day ? dateLong(day) : ''}</span>
+			</label>
+			<label class="field">
+				Pekerjaan
+				<textarea bind:value={reason} required maxlength="2000" placeholder="Pekerjaan yang dikerjakan saat lembur"></textarea>
+			</label>
+			<p class="muted small">Satu pengajuan dibuat untuk setiap anggota. Lembur dimulai dari aplikasi mobile setelah jam pulang pada hari itu.</p>
+			<div class="actions end">
+				<button class="btn" type="button" onclick={() => (formOpen = false)}>Batal</button>
+				<button class="btn primary" type="submit" disabled={submit.busy || !picked.length}>
+					{submit.busy ? 'Mengirim…' : picked.length > 1 ? `Ajukan untuk ${picked.length} orang` : 'Ajukan lembur'}
+				</button>
+			</div>
+		</form>
+	</Dialog>
+
+	<Dialog bind:open={detailOpen} title="Tahap persetujuan">
+		{#if detail}
+			<p class="muted small step-head">Lembur {detail.user_name}, {dateLong(detail.work_date)}</p>
+			<ApprovalSteps id={detail.id} submittedBy={detail.submitted_by_name} />
+		{/if}
+	</Dialog>
+{/if}
+
+<style>
+	.notice {
+		margin-bottom: 12px;
+	}
+
+	.reason {
+		max-width: 300px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--muted);
+	}
+
+	.row-act {
+		white-space: nowrap;
+		text-align: right;
+	}
+
+	.row-act .link + .link {
+		margin-left: 12px;
+	}
+
+	fieldset {
+		display: grid;
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	legend {
+		margin-bottom: 6px;
+		font-size: 13px;
+		font-weight: 600;
+	}
+
+	.member {
+		padding: 6px 8px;
+		border: 1px solid var(--line);
+		border-radius: var(--r);
+		font-weight: 500;
+	}
+
+	.member:has(input:checked) {
+		border-color: var(--blue);
+		background: var(--blue-soft);
+	}
+
+	.end {
+		justify-content: flex-end;
+	}
+
+	.step-head {
+		margin-bottom: 12px;
+	}
+</style>

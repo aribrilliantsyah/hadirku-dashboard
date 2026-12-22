@@ -1,0 +1,145 @@
+<script lang="ts">
+	import { get } from '#lib/api.js';
+	import { Resource } from '#lib/resource.svelte.js';
+	import { time, dateShort, dateWeekday, duration, thisMonth, monthLabel, minutesBetween } from '#lib/format.js';
+	import type { Office, Recap, RecapDay } from '#lib/types.js';
+	import Loaded from '#lib/components/Loaded.svelte';
+	import Workday from '#lib/components/Workday.svelte';
+	import StatusChip from '#lib/components/StatusChip.svelte';
+
+	let month = $state(thisMonth());
+
+	const office = new Resource(() => get<Office>('/office'));
+	const recap = new Resource(() => get<Recap>(`/recap?month=${month}`));
+	$effect(() => {
+		month;
+		recap.reload();
+	});
+
+	let days = $derived([...(recap.data?.details ?? [])].reverse());
+	let summary = $derived(recap.data?.summary[0]);
+	let period = $derived(days.length ? `Periode ${dateShort(days.at(-1)!.work_date)} sampai ${dateShort(days[0].work_date)}` : '');
+
+	function dayStatus(d: RecapDay) {
+		if (d.absence) return 'izin';
+		if (d.check_in) return d.late_minutes > 0 ? 'terlambat' : 'hadir';
+		return d.workday ? 'absen' : 'libur';
+	}
+	const overtime = (d: RecapDay) => minutesBetween(d.overtime_start, d.overtime_end);
+</script>
+
+<div class="page-head">
+	<div>
+		<h1>Presensi saya</h1>
+		<p>{period || 'Rekap mengikuti tanggal cut-off kantor'}</p>
+	</div>
+	<label class="field month">
+		<span class="sr-only">Bulan rekap</span>
+		<input type="month" bind:value={month} max={thisMonth()} />
+	</label>
+</div>
+
+<Loaded resource={recap} what="presensi">
+	{#if summary}
+		<dl class="stats">
+			<div><dt>Hadir</dt><dd>{summary.present} hari</dd></div>
+			<div><dt>Terlambat</dt><dd>{summary.late} kali</dd></div>
+			<div><dt>WFH</dt><dd>{summary.wfh} hari</dd></div>
+			<div><dt>Lembur</dt><dd>{duration(summary.overtime_minutes)}</dd></div>
+		</dl>
+	{/if}
+
+	{#if days.length}
+		<div class="table-wrap">
+			<table>
+				<thead>
+					<tr><th>Tanggal</th><th>Mode</th><th>Masuk</th><th>Pulang</th><th class="bar">Jam kerja</th><th>Lembur</th><th>Status</th></tr>
+				</thead>
+				<tbody>
+					{#each days as d (d.work_date)}
+						<tr>
+							<td>{dateWeekday(d.work_date)}</td>
+							<td>{d.mode ? d.mode.toUpperCase() : '-'}</td>
+							<td>{d.check_in ? time(d.check_in) : '-'}</td>
+							<td>{d.check_in ? time(d.check_out) : '-'}</td>
+							<td class="bar">
+								{#if office.data}
+									<Workday starts={office.data.starts} ends={office.data.ends} checkIn={d.check_in} checkOut={d.check_out} labels={false} />
+								{/if}
+							</td>
+							<td>{overtime(d) ? duration(overtime(d)) : '-'}</td>
+							<td>
+								<StatusChip status={dayStatus(d)} />
+								{#if d.absence}<span class="muted small">{d.absence}</span>{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{:else}
+		<p class="empty card">
+			<strong>Belum ada data di {monthLabel(month)}.</strong>
+			Hari kerja muncul di sini setelah tanggal mulai kerja Anda.
+		</p>
+	{/if}
+</Loaded>
+
+<style>
+	.month input {
+		min-height: 36px;
+		width: auto;
+	}
+
+	.stats {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		margin: 0 0 16px;
+		background: var(--white);
+		border: 1px solid var(--line);
+		border-radius: var(--r-lg);
+	}
+
+	.stats div {
+		padding: 12px 16px;
+	}
+
+	.stats div + div {
+		border-left: 1px solid var(--line);
+	}
+
+	dt {
+		font-size: 12px;
+		color: var(--muted);
+	}
+
+	dd {
+		margin: 0;
+		font-size: 21px;
+		font-weight: 800;
+	}
+
+	th.bar,
+	td.bar {
+		width: 28%;
+		min-width: 140px;
+	}
+
+	td .small {
+		margin-left: 6px;
+	}
+
+	@media (max-width: 720px) {
+		.stats {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		.stats div:nth-child(3) {
+			border-left: 0;
+		}
+
+		.stats div:nth-child(n + 3) {
+			border-top: 1px solid var(--line);
+		}
+	}
+</style>
