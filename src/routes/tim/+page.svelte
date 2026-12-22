@@ -2,46 +2,41 @@
 	import { get } from '#lib/api.js';
 	import { session } from '#lib/session.svelte.js';
 	import { Resource } from '#lib/resource.svelte.js';
+	import { PagedList, type Page } from '#lib/paged.svelte.js';
 	import { time, todayISO, dateLong } from '#lib/format.js';
-	import type { TeamMember, Office, NamedSubmission } from '#lib/types.js';
-	import Loaded from '#lib/components/Loaded.svelte';
+	import type { TeamMember, Office, NamedSubmission, StateCounts } from '#lib/types.js';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import StatusChip from '#lib/components/StatusChip.svelte';
 	import Workday from '#lib/components/Workday.svelte';
 	import NoAccess from '#lib/components/NoAccess.svelte';
+	import SearchBox from '#lib/components/SearchBox.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
+	import PagedState from '#lib/components/PagedState.svelte';
 
-	const data = new Resource(async () => {
-		const [team, office, submissions] = await Promise.all([
-			get<TeamMember[]>('/team'),
+	const today = todayISO();
+	const list = new PagedList<TeamMember, { counts: StateCounts }>('/team', { state: '', sort: 'followup' });
+	list.track();
+	// Today's approved overtime is at most one per member, so one page of 100 covers a team.
+	const side = new Resource(async () => {
+		const [office, overtime] = await Promise.all([
 			get<Office>('/office'),
-			get<NamedSubmission[]>('/submissions')
+			get<Page<NamedSubmission>>(`/submissions?scope=filed&kind=overtime&status=approved&from=${today}&to=${today}&limit=100`)
 		]);
-		session.team = team;
-		const today = todayISO();
-		const overtime = new Map(
-			submissions
-				.filter((s) => s.kind === 'overtime' && s.work_date === today && s.status === 'approved')
-				.map((s) => [s.user_id, s])
-		);
-		return { team, office, overtime };
+		return { office, overtime: new Map(overtime.items.map((s) => [s.user_id, s])) };
 	});
 
 	const overtimeState = (s: NamedSubmission) =>
 		s.overtime_end ? 'Selesai' : s.overtime_start ? `Mulai ${time(s.overtime_start)}` : 'Disetujui';
-	function status(m: TeamMember) {
-		if (m.absence) return 'izin';
-		if (!m.check_in) return 'absen';
-		return m.late_minutes > 0 ? 'terlambat' : 'hadir';
-	}
-	let counts = $derived.by(() => {
-		const t = data.data?.team ?? [];
-		return {
-			present: t.filter((m) => m.check_in).length,
-			late: t.filter((m) => m.late_minutes > 0).length,
-			leave: t.filter((m) => m.absence).length,
-			missing: t.filter((m) => !m.check_in && !m.absence).length
-		};
-	});
+	const chip = { missing: 'absen', late: 'terlambat', present: 'hadir', leave: 'izin' } as const;
+	let counts = $derived(list.extra?.counts);
+	const filters: [string, string, keyof StateCounts | 'attended'][] = [
+		['', 'Semua', 'everyone'],
+		['missing', 'Tanpa keterangan', 'missing'],
+		['late', 'Terlambat', 'late'],
+		['attended', 'Sudah masuk', 'attended'],
+		['leave', 'Izin', 'leave']
+	];
+	const count = (c: StateCounts, k: keyof StateCounts | 'attended') => (k === 'attended' ? c.present + c.late : c[k]);
 </script>
 
 {#if !session.leads}
@@ -50,56 +45,77 @@
 	<div class="page-head">
 		<div>
 			<h1>Tim saya</h1>
-			<p>{dateLong(todayISO())}. Anggota langsung Anda; lembur mereka Anda ajukan dari Lembur tim.</p>
+			<p>{dateLong(today)}. Anggota langsung Anda; lembur mereka Anda ajukan dari Lembur tim.</p>
 		</div>
 		<a class="btn primary" href="/tim/lembur?ajukan=1">Ajukan lembur</a>
 	</div>
 
-	<Loaded resource={data} what="tim">
-		{#if data.data}
-			<p class="summary">
-				<strong>{counts.present}</strong> dari {data.data.team.length} sudah masuk{#if counts.late}, {counts.late} terlambat{/if}{#if counts.leave}, {counts.leave} izin{/if}{#if counts.missing}, <span class="warn">{counts.missing} tanpa keterangan</span>{/if}
-			</p>
-			<div class="table-wrap">
-				<table>
-					<thead>
-						<tr><th>Anggota</th><th>Masuk</th><th>Pulang</th><th class="bar">Jam kerja</th><th>Lembur hari ini</th><th>Status</th></tr>
-					</thead>
-					<tbody>
-						{#each data.data.team as m (m.id)}
-							<tr>
-								<td>
-									<div class="person">
-										<Avatar name={m.name} />
-										<div>
-											<strong>{m.name}</strong>
-											<span>{m.username}{m.reports ? `, memimpin ${m.reports} orang` : ''}</span>
-										</div>
+	{#if counts && !list.q}
+		<p class="summary">
+			<strong>{(counts.present + counts.late).toLocaleString('id-ID')}</strong> dari {counts.everyone.toLocaleString('id-ID')} sudah masuk{#if counts.late}, {counts.late} terlambat{/if}{#if counts.leave}, {counts.leave} izin{/if}{#if counts.missing}, <span class="warn">{counts.missing} tanpa keterangan</span>{/if}
+		</p>
+	{/if}
+
+	<div class="toolbar">
+		<SearchBox {list} label="Cari anggota tim" placeholder="Cari nama atau username" />
+		<label class="filter">
+			<span>Urutkan</span>
+			<select value={list.filters.sort} onchange={(e) => list.setFilter('sort', e.currentTarget.value)}>
+				<option value="followup">Perlu ditindaklanjuti dulu</option>
+				<option value="name">Nama</option>
+			</select>
+		</label>
+	</div>
+
+	<div class="pills" role="group" aria-label="Status hari ini">
+		{#each filters as [v, l, k] (v)}
+			<button type="button" aria-pressed={list.filters.state === v} onclick={() => list.setFilter('state', v)}>
+				{l}{#if counts}<span class="count">{count(counts, k).toLocaleString('id-ID')}</span>{/if}
+			</button>
+		{/each}
+	</div>
+
+	<div class="table-wrap">
+		<PagedState {list} what="anggota tim">
+			{#snippet empty()}
+				<p class="empty"><strong>Belum ada anggota tim langsung.</strong> Admin mengatur atasan langsung dari halaman Pengguna & atasan.</p>
+			{/snippet}
+			<table>
+				<thead>
+					<tr><th>Anggota</th><th>Masuk</th><th>Pulang</th><th class="bar">Jam kerja</th><th>Lembur hari ini</th><th>Status</th></tr>
+				</thead>
+				<tbody>
+					{#each list.items as m (m.id)}
+						{const ot = $derived(side.data?.overtime.get(m.id))}
+						<tr>
+							<td>
+								<div class="person">
+									<Avatar name={m.name} />
+									<div>
+										<strong>{m.name}</strong>
+										<span>{m.username}{m.reports ? `, memimpin ${m.reports} orang` : ''}</span>
 									</div>
-								</td>
-								<td>{time(m.check_in)}</td>
-								<td>{m.check_in ? time(m.check_out) : '--:--'}</td>
-								<td class="bar">
-									<Workday starts={data.data.office.starts} ends={data.data.office.ends} checkIn={m.check_in} checkOut={m.check_out} labels={false} />
-								</td>
-								<td>
-									{#if data.data.overtime.has(m.id)}
-										{overtimeState(data.data.overtime.get(m.id)!)}
-									{:else}
-										<span class="muted">-</span>
-									{/if}
-								</td>
-								<td>
-									<StatusChip status={status(m)} />
-									{#if m.absence}<span class="muted small">{m.absence}</span>{/if}
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		{/if}
-	</Loaded>
+								</div>
+							</td>
+							<td>{time(m.check_in)}</td>
+							<td>{m.check_in ? time(m.check_out) : '--:--'}</td>
+							<td class="bar">
+								{#if side.data}
+									<Workday starts={side.data.office.starts} ends={side.data.office.ends} checkIn={m.check_in} checkOut={m.check_out} labels={false} />
+								{/if}
+							</td>
+							<td>{#if ot}{overtimeState(ot)}{:else}<span class="muted">-</span>{/if}</td>
+							<td>
+								<StatusChip status={chip[m.state]} />
+								{#if m.absence}<span class="muted small">{m.absence}</span>{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+			<Pagination {list} noun="anggota" />
+		</PagedState>
+	</div>
 {/if}
 
 <style>

@@ -1,25 +1,37 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
 	import { api, get, download } from '#lib/api.js';
 	import { session } from '#lib/session.svelte.js';
-	import { Resource, Action } from '#lib/resource.svelte.js';
+	import { Action } from '#lib/resource.svelte.js';
+	import { PagedList } from '#lib/paged.svelte.js';
 	import { dateShort, dateLong, dateTime } from '#lib/format.js';
-	import type { PendingApproval, DecidedApproval, AbsenceType, ApprovalStep } from '#lib/types.js';
-	import Loaded from '#lib/components/Loaded.svelte';
+	import type { PendingApproval, DecidedApproval, ApprovalStep } from '#lib/types.js';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import StatusChip from '#lib/components/StatusChip.svelte';
 	import ApprovalSteps from '#lib/components/ApprovalSteps.svelte';
+	import SearchBox from '#lib/components/SearchBox.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
+	import PagedState from '#lib/components/PagedState.svelte';
 	import { Check, X, Paperclip } from '@lucide/svelte';
 
-	let tab = $state<'pending' | 'decided'>('pending');
-	let kind = $state<'all' | 'absence' | 'overtime'>('all');
+	let tab = $state<'pending' | 'decided'>(page.url.searchParams.get('tab') === 'decided' ? 'decided' : 'pending');
+	const pending = new PagedList<PendingApproval>('/approvals', { kind: '', sort: 'oldest' });
+	const decided = new PagedList<DecidedApproval>('/approvals/decided', { kind: '', decision: '' }, 'd');
+	pending.track();
+	decided.track();
+	let list = $derived(tab === 'pending' ? pending : decided);
 
-	const types = new Resource(() => get<AbsenceType[]>('/absence-types'));
-	const pending = new Resource(() => get<PendingApproval[]>('/approvals'));
-	const decided = new Resource(() => get<DecidedApproval[]>('/approvals/decided'));
+	function show(next: typeof tab) {
+		tab = next;
+		selectedId = null;
+		const url = new URL(page.url.href);
+		if (next === 'decided') url.searchParams.set('tab', 'decided');
+		else url.searchParams.delete('tab');
+		replaceState(url, page.state);
+	}
 
-	let rows = $derived(
-		((tab === 'pending' ? pending.data : decided.data) ?? []).filter((s) => kind === 'all' || s.kind === kind)
-	);
+	let rows = $derived<(PendingApproval | DecidedApproval)[]>(list.items);
 	let selectedId = $state<number | null>(null);
 	let selected = $derived(rows.find((r) => r.id === selectedId) ?? (tab === 'pending' ? rows[0] : undefined));
 
@@ -32,8 +44,7 @@
 	});
 	let finalStep = $derived(steps.length > 0 && selected !== undefined && 'step' in selected && steps.at(-1)!.step === selected.step);
 
-	const typeName = (id: number | null) => types.data?.find((t) => t.id === id)?.name ?? 'Izin';
-	const label = (s: PendingApproval) => (s.kind === 'overtime' ? 'Lembur' : typeName(s.absence_type_id));
+	const label = (s: PendingApproval) => (s.kind === 'overtime' ? 'Lembur' : (s.absence_type_name ?? 'Izin'));
 
 	const act = new Action();
 	async function decide(s: PendingApproval, status: 'approved' | 'rejected') {
@@ -44,6 +55,7 @@
 		);
 		if (ok) {
 			selectedId = null;
+			// Decisions remove the row from this page; the next row on the page becomes selected.
 			await Promise.all([pending.reload(), decided.reload(), session.refreshPending()]);
 		}
 	}
@@ -52,28 +64,62 @@
 <div class="page-head">
 	<div>
 		<h1>Perlu persetujuan</h1>
-		<p>Terlama di atas. Setiap atasan menyetujui bergantian; HRD memberi persetujuan terakhir.</p>
+		<p>Setiap atasan menyetujui bergantian; HRD memberi persetujuan terakhir.</p>
 	</div>
 </div>
 
 <div class="pills" role="group" aria-label="Tampilan">
-	<button type="button" aria-pressed={tab === 'pending'} onclick={() => ((tab = 'pending'), (selectedId = null))}>
-		Menunggu Anda{pending.data ? ` (${pending.data.length})` : ''}
+	<button type="button" aria-pressed={tab === 'pending'} onclick={() => show('pending')}>
+		Menunggu Anda ({session.pending.toLocaleString('id-ID')})
 	</button>
-	<button type="button" aria-pressed={tab === 'decided'} onclick={() => ((tab = 'decided'), (selectedId = null))}>Sudah diputuskan</button>
-	<span class="sep" aria-hidden="true"></span>
-	{#each [['all', 'Semua'], ['absence', 'Izin'], ['overtime', 'Lembur']] as [v, l] (v)}
-		<button type="button" aria-pressed={kind === v} onclick={() => (kind = v as typeof kind)}>{l}</button>
-	{/each}
+	<button type="button" aria-pressed={tab === 'decided'} onclick={() => show('decided')}>Sudah diputuskan</button>
+</div>
+
+<div class="toolbar">
+	{#key tab}
+		<SearchBox list={list as PagedList<unknown, unknown>} label="Cari pengajuan" placeholder="Cari nama, alasan, atau jenis izin" />
+	{/key}
+	<label class="filter">
+		<span>Jenis</span>
+		<select value={list.filters.kind} onchange={(e) => list.setFilter('kind', e.currentTarget.value)}>
+			<option value="">Semua</option>
+			<option value="absence">Izin</option>
+			<option value="overtime">Lembur</option>
+		</select>
+	</label>
+	{#if tab === 'pending'}
+		<label class="filter">
+			<span>Urutkan</span>
+			<select value={pending.filters.sort} onchange={(e) => pending.setFilter('sort', e.currentTarget.value)}>
+				<option value="oldest">Diajukan paling lama</option>
+				<option value="newest">Diajukan paling baru</option>
+				<option value="work_date">Tanggal kerja terdekat</option>
+			</select>
+		</label>
+	{:else}
+		<label class="filter">
+			<span>Keputusan</span>
+			<select value={decided.filters.decision} onchange={(e) => decided.setFilter('decision', e.currentTarget.value)}>
+				<option value="">Semua</option>
+				<option value="approved">Disetujui</option>
+				<option value="rejected">Ditolak</option>
+			</select>
+		</label>
+	{/if}
 </div>
 
 {#if act.error}<div class="notice error" role="alert">{act.error}</div>{/if}
 {#if act.done}<div class="notice info" role="status">{act.done}</div>{/if}
 
-<Loaded resource={tab === 'pending' ? pending : decided} what="pengajuan">
-	<div class="split">
-		<div class="table-wrap">
-			{#if rows.length}
+<div class="split">
+	<div class="table-wrap">
+		<PagedState list={list as PagedList<unknown, unknown>} what="pengajuan">
+			{#snippet empty()}
+				<p class="empty">
+					<strong>{tab === 'pending' ? 'Tidak ada yang menunggu Anda.' : 'Belum ada keputusan.'}</strong>
+					{tab === 'pending' ? 'Pengajuan baru muncul di sini saat tiba di tahap Anda.' : 'Pengajuan yang Anda setujui atau tolak muncul di sini.'}
+				</p>
+			{/snippet}
 				<table>
 					<thead>
 						<tr>
@@ -103,13 +149,9 @@
 						{/each}
 					</tbody>
 				</table>
-			{:else}
-				<p class="empty">
-					<strong>{tab === 'pending' ? 'Tidak ada yang menunggu Anda.' : 'Belum ada keputusan.'}</strong>
-					{tab === 'pending' ? 'Pengajuan baru muncul di sini saat tiba di tahap Anda.' : 'Pengajuan yang Anda setujui atau tolak muncul di sini.'}
-				</p>
-			{/if}
-		</div>
+				<Pagination list={list as PagedList<unknown, unknown>} noun="pengajuan" />
+		</PagedState>
+	</div>
 
 		{#if selected}
 			<aside class="card detail" aria-label="Detail pengajuan">
@@ -146,16 +188,9 @@
 				{/if}
 			</aside>
 		{/if}
-	</div>
-</Loaded>
+</div>
 
 <style>
-	.sep {
-		width: 1px;
-		margin: 4px 6px;
-		background: var(--line);
-	}
-
 	.notice {
 		margin-bottom: 12px;
 	}

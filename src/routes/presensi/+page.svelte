@@ -16,9 +16,14 @@
 		recap.reload();
 	});
 
-	let days = $derived([...(recap.data?.details ?? [])].reverse());
+	// One month is at most 31 rows, so the status filter runs here.
+	let show = $state<'all' | 'absen' | 'terlambat' | 'izin' | 'lembur'>('all');
+	let allDays = $derived([...(recap.data?.details ?? [])].reverse());
+	let days = $derived(
+		show === 'all' ? allDays : allDays.filter((d) => (show === 'lembur' ? overtime(d) > 0 : dayStatus(d) === show))
+	);
 	let summary = $derived(recap.data?.summary[0]);
-	let period = $derived(days.length ? `Periode ${dateShort(days.at(-1)!.work_date)} sampai ${dateShort(days[0].work_date)}` : '');
+	let period = $derived(allDays.length ? `Periode ${dateShort(allDays.at(-1)!.work_date)} sampai ${dateShort(allDays[0].work_date)}` : '');
 
 	function dayStatus(d: RecapDay) {
 		if (d.absence) return 'izin';
@@ -49,6 +54,14 @@
 		</dl>
 	{/if}
 
+	{#if allDays.length}
+		<div class="pills" role="group" aria-label="Saring hari">
+			{#each [['all', 'Semua hari'], ['absen', 'Tanpa keterangan'], ['terlambat', 'Terlambat'], ['izin', 'Izin'], ['lembur', 'Lembur']] as [v, l] (v)}
+				<button type="button" aria-pressed={show === v} onclick={() => (show = v as typeof show)}>{l}</button>
+			{/each}
+		</div>
+	{/if}
+
 	{#if days.length}
 		<div class="table-wrap">
 			<table>
@@ -77,6 +90,11 @@
 				</tbody>
 			</table>
 		</div>
+	{:else if allDays.length}
+		<p class="empty card">
+			<strong>Tidak ada hari dengan status ini di {monthLabel(month)}.</strong>
+			<button class="link" type="button" onclick={() => (show = 'all')}>Tampilkan semua hari</button>
+		</p>
 	{:else}
 		<p class="empty card">
 			<strong>Belum ada data di {monthLabel(month)}.</strong>

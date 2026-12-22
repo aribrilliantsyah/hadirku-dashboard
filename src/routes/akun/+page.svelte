@@ -45,7 +45,7 @@
 				<div><dt>Mulai kerja</dt><dd>{me.started_work_at ? dateLong(me.started_work_at) : '-'}</dd></div>
 				<div><dt>WFH</dt><dd>{me.can_wfh ? 'Diizinkan' : 'Tidak diizinkan'}</dd></div>
 				<div><dt>Perangkat</dt><dd>{me.device_required ? 'Wajib ponsel terdaftar' : 'Bebas'}</dd></div>
-				<div><dt>Anggota tim</dt><dd>{session.team.length ? `${session.team.length} orang` : 'Tidak ada'}</dd></div>
+				<div><dt>Anggota tim</dt><dd>{session.teamSize ? `${session.teamSize.toLocaleString('id-ID')} orang` : 'Tidak ada'}</dd></div>
 			</dl>
 		</section>
 

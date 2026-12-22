@@ -3,27 +3,21 @@
 	import { session } from '#lib/session.svelte.js';
 	import { Resource, Action } from '#lib/resource.svelte.js';
 	import { time, dateLong, dateShort, todayISO } from '#lib/format.js';
-	import type { Attendance, NamedSubmission, Office, AbsenceType } from '#lib/types.js';
+	import type { Page } from '#lib/paged.svelte.js';
+	import type { Attendance, NamedSubmission, Office } from '#lib/types.js';
 	import Loaded from '#lib/components/Loaded.svelte';
 	import Workday from '#lib/components/Workday.svelte';
 	import StatusChip from '#lib/components/StatusChip.svelte';
 	import { LogIn, LogOut, MapPin } from '@lucide/svelte';
 
 	const data = new Resource(async () => {
-		const [today, office, submissions, balance, types] = await Promise.all([
+		const [today, office, mine, balance] = await Promise.all([
 			get<{ attendance: Attendance | null }>('/attendance/today'),
 			get<Office>('/office'),
-			get<NamedSubmission[]>('/submissions'),
-			get<{ year: number; remaining: number }>('/leave-balance'),
-			get<AbsenceType[]>('/absence-types')
+			get<Page<NamedSubmission>>('/submissions?scope=mine&limit=5'),
+			get<{ year: number; remaining: number }>('/leave-balance')
 		]);
-		return {
-			attendance: today.attendance,
-			office,
-			mine: submissions.filter((s) => s.user_id === session.me?.id).slice(0, 5),
-			balance,
-			types: new Map(types.map((t) => [t.id, t.name]))
-		};
+		return { attendance: today.attendance, office, mine: mine.items, balance };
 	});
 
 	let now = $state(Date.now());
@@ -59,8 +53,7 @@
 		});
 	}
 
-	const kindLabel = (s: NamedSubmission, types: Map<number, string>) =>
-		s.kind === 'overtime' ? 'Lembur' : (types.get(s.absence_type_id ?? 0) ?? 'Izin');
+	const kindLabel = (s: NamedSubmission) => (s.kind === 'overtime' ? 'Lembur' : (s.absence_type_name ?? 'Izin'));
 	let leaveNote = $derived(
 		!session.me
 			? ''
@@ -136,7 +129,7 @@
 							<tbody>
 								{#each d.mine as s (s.id)}
 									<tr>
-										<td>{kindLabel(s, d.types)}</td>
+										<td>{kindLabel(s)}</td>
 										<td>{dateShort(s.work_date)}</td>
 										<td>{s.submitted_by === s.user_id ? 'Sendiri' : s.submitted_by_name}</td>
 										<td><StatusChip status={s.status} /></td>

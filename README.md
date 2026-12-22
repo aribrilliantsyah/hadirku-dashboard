@@ -23,6 +23,17 @@ Masuk memakai akun Hadirku yang sama dengan aplikasi mobile. Menu samping dikelo
 - **HRD:** memberi persetujuan tahap akhir, memantau siapa yang belum absen, membuat rekap per periode cut-off dan mengunduhnya sebagai Excel, mengatur lokasi, jam kerja, jatah cuti, jenis izin, dan hari libur.
 - **Admin (IT):** menambah dan mengubah akun, memilih atasan langsung (atasan yang membentuk siklus tidak ditawarkan), mereset perangkat, dan mengatur ulang sandi.
 
+## Daftar data
+
+Setiap tabel yang bisa bertambah banyak dibagi per halaman di server: pengajuan, persetujuan, lembur tim, anggota tim, kehadiran, pengguna, laporan tersimpan, dan hari libur. Di atas tabel ada kotak cari dan filter; di bawahnya ada rentang baris, nomor halaman, dan pilihan 10, 20, 50, atau 100 baris per halaman.
+
+- Pencarian dikirim ke API 300 ms setelah berhenti mengetik dan mencari tanpa membedakan huruf besar kecil.
+- Kata kunci, filter, urutan, dan halaman tersimpan di alamat halaman, jadi tampilan yang sama bisa dibagikan, dimuat ulang, atau dibuka lagi dengan tombol Kembali.
+- Tombol status di Kehadiran dan Tim saya menampilkan jumlah dari server untuk semua karyawan yang cocok, bukan hanya baris di halaman itu.
+- Bila filter tidak menemukan apa pun, tabel menawarkan **Hapus filter**.
+- Memilih anggota untuk lembur dan memilih atasan langsung memakai daftar yang dicari di server dan memuat 20 baris berikutnya saat digulir, sehingga tetap cepat untuk ratusan karyawan.
+- Tabel rekap sudah berupa satu snapshot, jadi kolomnya bisa diurutkan dan dicari langsung di browser.
+
 ## Menjalankan
 
 Siapkan Node 26, pnpm 10, dan Hadirku API yang berjalan.

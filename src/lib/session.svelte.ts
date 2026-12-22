@@ -1,4 +1,5 @@
 import { api, get, handleUnauthorized, setToken, getToken } from './api';
+import type { Page } from './paged.svelte';
 import type { Me, TeamMember, PendingApproval } from './types';
 
 // One session for the whole app. Menu groups follow what the API allows:
@@ -6,7 +7,8 @@ import type { Me, TeamMember, PendingApproval } from './types';
 // who has a pending step; "Kelola" is admin or HRD; "Sistem" is admin only.
 class Session {
 	me = $state<Me | null>(null);
-	team = $state<TeamMember[]>([]);
+	// Sizes only; pages load their own rows. limit=1 asks the API for the total.
+	teamSize = $state(0);
 	pending = $state(0);
 	ready = $state(false);
 
@@ -17,7 +19,7 @@ class Session {
 		return this.me?.role === 'admin';
 	}
 	get leads() {
-		return this.team.length > 0;
+		return this.teamSize > 0;
 	}
 	// HRD or admin without a supervisor decides the HRD stage.
 	get topManager() {
@@ -35,12 +37,12 @@ class Session {
 		try {
 			const [me, team, pending] = await Promise.all([
 				get<Me>('/me'),
-				get<TeamMember[]>('/team'),
-				get<PendingApproval[]>('/approvals')
+				get<Page<TeamMember>>('/team?limit=1'),
+				get<Page<PendingApproval>>('/approvals?limit=1')
 			]);
 			this.me = me;
-			this.team = team;
-			this.pending = pending.length;
+			this.teamSize = team.total;
+			this.pending = pending.total;
 		} catch {
 			this.clear();
 		} finally {
@@ -49,7 +51,7 @@ class Session {
 	}
 
 	async refreshPending() {
-		this.pending = (await get<PendingApproval[]>('/approvals')).length;
+		this.pending = (await get<Page<PendingApproval>>('/approvals?limit=1')).total;
 	}
 
 	async login(username: string, password: string) {
@@ -71,7 +73,7 @@ class Session {
 	clear() {
 		setToken(null);
 		this.me = null;
-		this.team = [];
+		this.teamSize = 0;
 		this.pending = 0;
 	}
 }

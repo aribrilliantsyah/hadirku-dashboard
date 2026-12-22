@@ -3,31 +3,25 @@
 	import { api, get, upload, download } from '#lib/api.js';
 	import { session } from '#lib/session.svelte.js';
 	import { Resource, Action } from '#lib/resource.svelte.js';
+	import { PagedList } from '#lib/paged.svelte.js';
 	import { dateShort, dateLong, todayISO, duration, minutesBetween, time } from '#lib/format.js';
 	import type { NamedSubmission, AbsenceType } from '#lib/types.js';
-	import Loaded from '#lib/components/Loaded.svelte';
 	import StatusChip from '#lib/components/StatusChip.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import ApprovalSteps from '#lib/components/ApprovalSteps.svelte';
+	import SearchBox from '#lib/components/SearchBox.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
+	import PagedState from '#lib/components/PagedState.svelte';
 	import { Paperclip } from '@lucide/svelte';
 
+	const list = new PagedList<NamedSubmission>('/submissions?scope=mine', { kind: '', status: '', from: '', to: '', sort: 'newest' });
+	list.track();
 	const data = new Resource(async () => {
-		const [all, types, balance] = await Promise.all([
-			get<NamedSubmission[]>('/submissions'),
-			get<AbsenceType[]>('/absence-types'),
-			get<{ remaining: number }>('/leave-balance')
-		]);
-		return { mine: all.filter((s) => s.user_id === session.me?.id), types, balance: balance.remaining };
+		const [types, balance] = await Promise.all([get<AbsenceType[]>('/absence-types'), get<{ remaining: number }>('/leave-balance')]);
+		return { types, balance: balance.remaining };
 	});
 
-	let filter = $state<'all' | 'absence' | 'overtime' | 'pending'>('all');
-	let rows = $derived(
-		(data.data?.mine ?? []).filter((s) =>
-			filter === 'all' ? true : filter === 'pending' ? s.status === 'pending' : s.kind === filter
-		)
-	);
-	const typeName = (id: number | null) => data.data?.types.find((t) => t.id === id)?.name ?? 'Izin';
-	const label = (s: NamedSubmission) => (s.kind === 'overtime' ? 'Lembur' : typeName(s.absence_type_id));
+	const label = (s: NamedSubmission) => (s.kind === 'overtime' ? 'Lembur' : (s.absence_type_name ?? 'Izin'));
 
 	// Overtime is filed by the direct supervisor unless you lead a team or have no supervisor.
 	let ownOvertime = $derived(!session.me?.supervisor_id || session.leads);
@@ -77,6 +71,7 @@
 			reason = '';
 			file = null;
 			formOpen = false;
+			list.reload();
 			data.reload();
 		}
 	}
@@ -90,12 +85,12 @@
 		if (!confirm(`Batalkan pengajuan ${label(s).toLowerCase()} tanggal ${dateShort(s.work_date)}?`)) return;
 		if (await act.run(() => api('POST', `/submissions/${s.id}/decision`, { status: 'cancelled' }), 'Pengajuan dibatalkan.')) {
 			detailOpen = false;
-			data.reload();
+			list.reload();
 		}
 	}
 	async function overtime(s: NamedSubmission, step: 'start' | 'end') {
 		const path = step === 'start' ? '/overtime/start' : `/overtime/${s.id}/end`;
-		if (await act.run(() => api('POST', path), step === 'start' ? 'Lembur dimulai.' : 'Lembur selesai.')) data.reload();
+		if (await act.run(() => api('POST', path), step === 'start' ? 'Lembur dimulai.' : 'Lembur selesai.')) list.reload();
 	}
 </script>
 
@@ -112,21 +107,58 @@
 {#if act.error}<div class="notice error" role="alert">{act.error}</div>{/if}
 {#if act.done || submit.done}<div class="notice info" role="status">{act.done ?? submit.done}</div>{/if}
 
-<Loaded resource={data} what="pengajuan">
-	<div class="pills" role="group" aria-label="Saring pengajuan">
-		{#each [['all', 'Semua'], ['absence', 'Izin'], ['overtime', 'Lembur'], ['pending', 'Menunggu']] as [v, l] (v)}
-			<button type="button" aria-pressed={filter === v} onclick={() => (filter = v as typeof filter)}>{l}</button>
-		{/each}
-	</div>
+<div class="toolbar">
+	<SearchBox {list} label="Cari pengajuan" placeholder="Cari alasan atau jenis izin" />
+	<label class="filter">
+		<span>Jenis</span>
+		<select value={list.filters.kind} onchange={(e) => list.setFilter('kind', e.currentTarget.value)}>
+			<option value="">Semua</option>
+			<option value="absence">Izin</option>
+			<option value="overtime">Lembur</option>
+		</select>
+	</label>
+	<label class="filter">
+		<span>Status</span>
+		<select value={list.filters.status} onchange={(e) => list.setFilter('status', e.currentTarget.value)}>
+			<option value="">Semua</option>
+			<option value="pending">Menunggu</option>
+			<option value="approved">Disetujui</option>
+			<option value="rejected">Ditolak</option>
+			<option value="cancelled">Dibatalkan</option>
+		</select>
+	</label>
+	<label class="filter">
+		<span>Dari tanggal</span>
+		<input type="date" value={list.filters.from} onchange={(e) => list.setFilter('from', e.currentTarget.value)} />
+	</label>
+	<label class="filter">
+		<span>Sampai tanggal</span>
+		<input type="date" value={list.filters.to} onchange={(e) => list.setFilter('to', e.currentTarget.value)} />
+	</label>
+	<label class="filter">
+		<span>Urutkan</span>
+		<select value={list.filters.sort} onchange={(e) => list.setFilter('sort', e.currentTarget.value)}>
+			<option value="newest">Diajukan terbaru</option>
+			<option value="oldest">Diajukan terlama</option>
+			<option value="work_date">Tanggal terbaru</option>
+		</select>
+	</label>
+</div>
 
-	{#if rows.length}
-		<div class="table-wrap">
+<div class="table-wrap">
+	<PagedState {list} what="pengajuan">
+		{#snippet empty()}
+			<p class="empty">
+				<strong>Belum ada pengajuan.</strong>
+				Ajukan izin sakit, cuti, atau keperluan keluarga dari tombol Ajukan izin.
+			</p>
+		{/snippet}
 			<table>
 				<thead>
 					<tr><th>Jenis</th><th>Tanggal</th><th>Diajukan oleh</th><th>Alasan</th><th>Status</th><th><span class="sr-only">Aksi</span></th></tr>
 				</thead>
 				<tbody>
-					{#each rows as s (s.id)}
+					{#each list.items as s (s.id)}
 						<tr>
 							<td>{label(s)}</td>
 							<td>{dateShort(s.work_date)}</td>
@@ -148,14 +180,9 @@
 					{/each}
 				</tbody>
 			</table>
-		</div>
-	{:else}
-		<p class="empty card">
-			<strong>{filter === 'all' ? 'Belum ada pengajuan.' : 'Tidak ada pengajuan di filter ini.'}</strong>
-			{filter === 'all' ? 'Ajukan izin sakit, cuti, atau keperluan keluarga dari tombol Ajukan izin.' : 'Pilih Semua untuk melihat seluruh pengajuan.'}
-		</p>
-	{/if}
-</Loaded>
+			<Pagination {list} noun="pengajuan" />
+	</PagedState>
+</div>
 
 <Dialog bind:open={formOpen} title={kind === 'overtime' ? 'Ajukan lembur' : 'Ajukan izin'}>
 	<form class="stack" onsubmit={send}>

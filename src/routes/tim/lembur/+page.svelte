@@ -1,29 +1,27 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { api, get } from '#lib/api.js';
+	import { api } from '#lib/api.js';
 	import { session } from '#lib/session.svelte.js';
-	import { Resource, Action } from '#lib/resource.svelte.js';
+	import { Action } from '#lib/resource.svelte.js';
+	import { PagedList } from '#lib/paged.svelte.js';
 	import { dateShort, dateLong, todayISO, time, duration, minutesBetween } from '#lib/format.js';
-	import type { NamedSubmission, TeamMember } from '#lib/types.js';
-	import Loaded from '#lib/components/Loaded.svelte';
+	import type { NamedSubmission } from '#lib/types.js';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import StatusChip from '#lib/components/StatusChip.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import ApprovalSteps from '#lib/components/ApprovalSteps.svelte';
 	import NoAccess from '#lib/components/NoAccess.svelte';
+	import MemberPicker from '#lib/components/MemberPicker.svelte';
+	import SearchBox from '#lib/components/SearchBox.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
+	import PagedState from '#lib/components/PagedState.svelte';
 
 	// Overtime the signed-in supervisor filed for direct reports.
-	const data = new Resource(async () => {
-		const [all, team] = await Promise.all([get<NamedSubmission[]>('/submissions'), get<TeamMember[]>('/team')]);
-		session.team = team;
-		return {
-			filed: all.filter((s) => s.kind === 'overtime' && s.submitted_by === session.me?.id && s.user_id !== session.me?.id),
-			team
-		};
-	});
+	const list = new PagedList<NamedSubmission>('/submissions?scope=filed&kind=overtime&sort=work_date', { status: '', from: '', to: '' });
+	list.track();
 
 	let formOpen = $state(page.url.searchParams.has('ajukan'));
-	let picked = $state<number[]>([]);
+	let picked = $state(new Map<number, string>());
 	let day = $state(todayISO());
 	let reason = $state('');
 	const submit = new Action();
@@ -32,12 +30,11 @@
 	// One request per member; the API files each through that member's approval steps.
 	async function send(e: SubmitEvent) {
 		e.preventDefault();
-		if (!picked.length) return;
+		if (!picked.size) return;
 		const ok: string[] = [];
 		const failed: string[] = [];
 		await submit.run(async () => {
-			for (const id of picked) {
-				const name = data.data?.team.find((m) => m.id === id)?.name ?? `#${id}`;
+			for (const [id, name] of picked) {
 				try {
 					await api('POST', '/submissions', { kind: 'overtime', user_id: id, work_date: day, reason: reason.trim() });
 					ok.push(name);
@@ -47,18 +44,19 @@
 			}
 		});
 		result = { ok, failed };
+		// Keep only the members that failed, so the person can fix the date and resend.
+		picked = new Map([...picked].filter(([, name]) => failed.some((f) => f.startsWith(`${name}:`))));
 		if (!failed.length) {
 			formOpen = false;
-			picked = [];
 			reason = '';
 		}
-		data.reload();
+		list.reload();
 	}
 
 	const act = new Action();
 	async function cancel(s: NamedSubmission) {
 		if (!confirm(`Batalkan lembur ${s.user_name} tanggal ${dateShort(s.work_date)}?`)) return;
-		if (await act.run(() => api('POST', `/submissions/${s.id}/decision`, { status: 'cancelled' }), 'Pengajuan lembur dibatalkan.')) data.reload();
+		if (await act.run(() => api('POST', `/submissions/${s.id}/decision`, { status: 'cancelled' }), 'Pengajuan lembur dibatalkan.')) list.reload();
 	}
 
 	let detail = $state<NamedSubmission | null>(null);
@@ -78,20 +76,49 @@
 	</div>
 
 	{#if result && result.ok.length}
-		<div class="notice info" role="status">Lembur diajukan untuk {result.ok.join(', ')}.</div>
+		<div class="notice info" role="status">
+			Lembur diajukan untuk {result.ok.length > 5 ? `${result.ok.slice(0, 5).join(', ')}, dan ${result.ok.length - 5} lainnya` : result.ok.join(', ')}.
+		</div>
 	{/if}
 	{#if act.error}<div class="notice error" role="alert">{act.error}</div>{/if}
 	{#if act.done}<div class="notice info" role="status">{act.done}</div>{/if}
 
-	<Loaded resource={data} what="lembur tim">
-		{#if data.data?.filed.length}
-			<div class="table-wrap">
+	<div class="toolbar">
+		<SearchBox {list} label="Cari lembur" placeholder="Cari nama anggota atau pekerjaan" />
+		<label class="filter">
+			<span>Status</span>
+			<select value={list.filters.status} onchange={(e) => list.setFilter('status', e.currentTarget.value)}>
+				<option value="">Semua</option>
+				<option value="pending">Menunggu</option>
+				<option value="approved">Disetujui</option>
+				<option value="rejected">Ditolak</option>
+				<option value="cancelled">Dibatalkan</option>
+			</select>
+		</label>
+		<label class="filter">
+			<span>Dari tanggal</span>
+			<input type="date" value={list.filters.from} onchange={(e) => list.setFilter('from', e.currentTarget.value)} />
+		</label>
+		<label class="filter">
+			<span>Sampai tanggal</span>
+			<input type="date" value={list.filters.to} onchange={(e) => list.setFilter('to', e.currentTarget.value)} />
+		</label>
+	</div>
+
+	<div class="table-wrap">
+		<PagedState {list} what="lembur">
+			{#snippet empty()}
+				<p class="empty">
+					<strong>Belum ada lembur yang Anda ajukan.</strong>
+					Pilih anggota tim dan tanggalnya dari tombol Ajukan lembur.
+				</p>
+			{/snippet}
 				<table>
 					<thead>
 						<tr><th>Anggota</th><th>Tanggal</th><th>Pekerjaan</th><th>Durasi</th><th>Status</th><th><span class="sr-only">Aksi</span></th></tr>
 					</thead>
 					<tbody>
-						{#each data.data.filed as s (s.id)}
+						{#each list.items as s (s.id)}
 							<tr>
 								<td><div class="person"><Avatar name={s.user_name} /><strong>{s.user_name}</strong></div></td>
 								<td>{dateShort(s.work_date)}</td>
@@ -116,14 +143,9 @@
 						{/each}
 					</tbody>
 				</table>
-			</div>
-		{:else}
-			<p class="empty card">
-				<strong>Belum ada lembur yang Anda ajukan.</strong>
-				Pilih anggota tim dan tanggalnya dari tombol Ajukan lembur.
-			</p>
-		{/if}
-	</Loaded>
+				<Pagination {list} noun="lembur" />
+		</PagedState>
+	</div>
 
 	<Dialog bind:open={formOpen} title="Ajukan lembur untuk tim">
 		<form class="stack" onsubmit={send}>
@@ -135,16 +157,7 @@
 					</div>
 				</div>
 			{/if}
-			<fieldset>
-				<legend>Anggota tim</legend>
-				{#each data.data?.team ?? [] as m (m.id)}
-					<label class="check member">
-						<input type="checkbox" value={m.id} bind:group={picked} />
-						<Avatar name={m.name} size={26} />
-						{m.name}
-					</label>
-				{/each}
-			</fieldset>
+			{#if formOpen}<MemberPicker bind:picked />{/if}
 			<label class="field">
 				Tanggal lembur
 				<input type="date" bind:value={day} required />
@@ -157,8 +170,8 @@
 			<p class="muted small">Satu pengajuan dibuat untuk setiap anggota. Lembur dimulai dari aplikasi mobile setelah jam pulang pada hari itu.</p>
 			<div class="actions end">
 				<button class="btn" type="button" onclick={() => (formOpen = false)}>Batal</button>
-				<button class="btn primary" type="submit" disabled={submit.busy || !picked.length}>
-					{submit.busy ? 'Mengirim…' : picked.length > 1 ? `Ajukan untuk ${picked.length} orang` : 'Ajukan lembur'}
+				<button class="btn primary" type="submit" disabled={submit.busy || !picked.size}>
+					{submit.busy ? 'Mengirim…' : picked.size > 1 ? `Ajukan untuk ${picked.size} orang` : 'Ajukan lembur'}
 				</button>
 			</div>
 		</form>
@@ -192,32 +205,6 @@
 
 	.row-act .link + .link {
 		margin-left: 12px;
-	}
-
-	fieldset {
-		display: grid;
-		gap: 6px;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	legend {
-		margin-bottom: 6px;
-		font-size: 13px;
-		font-weight: 600;
-	}
-
-	.member {
-		padding: 6px 8px;
-		border: 1px solid var(--line);
-		border-radius: var(--r);
-		font-weight: 500;
-	}
-
-	.member:has(input:checked) {
-		border-color: var(--blue);
-		background: var(--blue-soft);
 	}
 
 	.end {

@@ -2,15 +2,20 @@
 	import { api, get } from '#lib/api.js';
 	import { session } from '#lib/session.svelte.js';
 	import { Resource, Action } from '#lib/resource.svelte.js';
+	import { PagedList } from '#lib/paged.svelte.js';
 	import { dateLong, todayISO } from '#lib/format.js';
 	import type { Office, AbsenceType, Holiday } from '#lib/types.js';
 	import Loaded from '#lib/components/Loaded.svelte';
 	import NoAccess from '#lib/components/NoAccess.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
+	import PagedState from '#lib/components/PagedState.svelte';
 	import { Plus, X, Calendar } from '@lucide/svelte';
 
 	const office = new Resource(() => get<Office>('/office'));
 	const types = new Resource(() => get<AbsenceType[]>('/absence-types'));
-	const holidays = new Resource(() => get<Holiday[]>('/holidays'));
+	const thisYear = todayISO().slice(0, 4);
+	const holidays = new PagedList<Holiday>('/holidays', { year: thisYear }, 'h');
+	holidays.track();
 
 	// Office form keeps an editable copy; Batalkan restores the saved values.
 	let form = $state<Office | null>(null);
@@ -48,9 +53,6 @@
 	const dayAct = new Action();
 	let newDay = $state('');
 	let newDayName = $state('');
-	let upcoming = $derived((holidays.data ?? []).filter((h) => h.work_date >= todayISO()));
-	let past = $derived((holidays.data ?? []).filter((h) => h.work_date < todayISO()));
-	let showPast = $state(false);
 	async function addDay(e: SubmitEvent) {
 		e.preventDefault();
 		const ok = await dayAct.run(() => api('PUT', `/holidays/${newDay}`, { name: newDayName.trim() }), 'Hari libur disimpan.');
@@ -154,25 +156,36 @@
 			<header><h2>Hari libur</h2><p>Tidak dihitung hari kerja. Lembur di hari libur bisa dimulai tanpa absen.</p></header>
 			<div>
 				{#if dayAct.error}<div class="notice error" role="alert">{dayAct.error}</div>{/if}
-				<Loaded resource={holidays} what="hari libur">
-					<ul class="rows">
-						{#each showPast ? [...past, ...upcoming] : upcoming as h (h.work_date)}
-							<li class={{ archived: h.work_date < todayISO() }}>
-								<Calendar size={16} />
-								<strong>{dateLong(h.work_date)}</strong>
-								<span class="muted">{h.name}</span>
-								<button class="icon" type="button" aria-label="Hapus {h.name}" disabled={dayAct.busy} onclick={() => removeDay(h)}><X size={16} /></button>
-							</li>
-						{:else}
-							<li class="muted">Belum ada hari libur mendatang.</li>
+				<label class="field year">
+					Tahun
+					<select value={holidays.filters.year} onchange={(e) => holidays.setFilter('year', e.currentTarget.value)}>
+						{#each [Number(thisYear) + 1, Number(thisYear), Number(thisYear) - 1, Number(thisYear) - 2] as y (y)}
+							<option value={String(y)}>{y}</option>
 						{/each}
-					</ul>
-					{#if past.length}
-						<button class="link small" type="button" onclick={() => (showPast = !showPast)}>
-							{showPast ? 'Sembunyikan' : `Tampilkan ${past.length}`} hari libur yang sudah lewat
-						</button>
-					{/if}
-				</Loaded>
+						<option value="">Semua tahun</option>
+					</select>
+				</label>
+				<div class="table-wrap">
+					<PagedState list={holidays} what="hari libur">
+						{#snippet empty()}
+							<p class="empty">
+								<strong>Belum ada hari libur {holidays.filters.year ? `tahun ${holidays.filters.year}` : ''}.</strong>
+								Tambahkan dari isian di bawah.
+							</p>
+						{/snippet}
+						<ul class="rows">
+							{#each holidays.items as h (h.work_date)}
+								<li class={{ archived: h.work_date < todayISO() }}>
+									<Calendar size={16} />
+									<strong>{dateLong(h.work_date)}</strong>
+									<span class="muted">{h.name}</span>
+									<button class="icon" type="button" aria-label="Hapus {h.name}" disabled={dayAct.busy} onclick={() => removeDay(h)}><X size={16} /></button>
+								</li>
+							{/each}
+						</ul>
+						<Pagination list={holidays} noun="hari libur" />
+					</PagedState>
+				</div>
 				<form class="inline" onsubmit={addDay}>
 					<label class="field"><span class="sr-only">Tanggal libur</span><input type="date" bind:value={newDay} required /></label>
 					<label class="field grow"><span class="sr-only">Nama hari libur</span><input placeholder="Nama hari libur" bind:value={newDayName} required maxlength="200" /></label>
@@ -203,6 +216,11 @@
 		border-top: 1px solid var(--line);
 	}
 
+	.year {
+		max-width: 180px;
+		margin-bottom: 10px;
+	}
+
 	.sections header h2 {
 		font-size: 14px;
 		font-weight: 800;
@@ -219,10 +237,14 @@
 
 	.rows {
 		list-style: none;
-		margin: 0 0 10px;
-		padding: 0;
+		margin: 0;
+		padding: 6px 14px;
 		display: grid;
 		gap: 4px;
+	}
+
+	.table-wrap {
+		margin-bottom: 10px;
 	}
 
 	.rows li {

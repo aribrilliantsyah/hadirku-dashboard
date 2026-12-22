@@ -57,6 +57,7 @@ export interface Submission {
 export interface NamedSubmission extends Submission {
 	user_name: string;
 	submitted_by_name: string;
+	absence_type_name: string | null;
 }
 
 export interface PendingApproval extends NamedSubmission {
@@ -81,6 +82,17 @@ export interface ApprovalStep {
 	decided_at: string | null;
 }
 
+export type DayState = 'missing' | 'late' | 'present' | 'leave';
+
+// Counts per state under the current search, for the filter chips.
+export interface StateCounts {
+	everyone: number;
+	missing: number;
+	late: number;
+	present: number;
+	leave: number;
+}
+
 export interface TeamMember {
 	id: number;
 	username: string;
@@ -91,6 +103,20 @@ export interface TeamMember {
 	late_minutes: number;
 	absence: string | null;
 	reports: number;
+	state: DayState;
+}
+
+export interface UserListItem extends Profile {
+	supervisor_name: string | null;
+	device_bound: boolean;
+	reports: number;
+}
+
+export interface HierarchyNode {
+	id: number;
+	name: string;
+	role: Role;
+	supervisor_id: number | null;
 }
 
 export interface AbsenceType {
@@ -126,6 +152,7 @@ export interface MonitorRow {
 	absence: string | null;
 	late_minutes: number;
 	supervisor_name: string | null;
+	state: DayState;
 }
 
 export interface Summary {
@@ -174,6 +201,7 @@ export interface Report {
 	end_date: string;
 	generated_at: string | null;
 	generated_by: number;
+	generated_by_name: string;
 }
 
 export interface ReportSnapshot extends Report {
