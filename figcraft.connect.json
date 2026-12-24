@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "links": [
+    {
+      "component": "Badge",
+      "language": "raw",
+      "name": "StatusChip",
+      "source": "src/lib/components/StatusChip.svelte",
+      "template": "import StatusChip from '#lib/components/StatusChip.svelte';\n\n<StatusChip status=\"{Status}\" />",
+      "values": {
+        "Status": {
+          "Hadir": "hadir",
+          "Terlambat": "terlambat",
+          "Izin": "izin",
+          "Belum absen": "absen",
+          "Menunggu": "pending",
+          "Disetujui": "approved",
+          "Ditolak": "rejected",
+          "Dibatalkan": "cancelled"
+        }
+      },
+      "notes": "Label dirender otomatis dari prop status di StatusChip.svelte."
+    },
+    {
+      "component": "Button",
+      "language": "raw",
+      "name": "Button",
+      "source": "src/app.css",
+      "template": "<button type=\"button\" class=\"{Kind}\">{Label}</button>",
+      "values": {
+        "Kind": {
+          "Primary": "btn primary",
+          "Secondary": "btn",
+          "Danger": "btn danger",
+          "Ink": "btn"
+        }
+      },
+      "notes": "Kelas tombol global dari src/app.css (.btn, .btn.primary, .btn.danger, .btn.sm)."
+    },
+    {
+      "component": "Field",
+      "language": "raw",
+      "name": "Field",
+      "source": "src/app.css",
+      "template": "<label class=\"field\">\n  <span>{Label}</span>\n  <input value=\"{Value}\" />\n</label>",
+      "notes": "Pola input formulir global dari src/app.css (.field)."
+    },
+    {
+      "component": "Pager",
+      "language": "raw",
+      "name": "Pagination",
+      "source": "src/lib/components/Pagination.svelte",
+      "template": "import Pagination from '#lib/components/Pagination.svelte';\n\n<Pagination {list} noun=\"karyawan\" />",
+      "notes": "Komponen paginasi server-side; teks rentang dihitung otomatis dari PagedList."
+    },
+    {
+      "component": "Sidebar",
+      "language": "raw",
+      "name": "Sidebar",
+      "source": "src/lib/components/Sidebar.svelte",
+      "template": "import Sidebar from '#lib/components/Sidebar.svelte';\n\n<Sidebar />",
+      "values": {
+        "Active": {
+          "Beranda": "/",
+          "Presensi saya": "/presensi",
+          "Pengajuan saya": "/pengajuan",
+          "Tim saya": "/tim",
+          "Lembur tim": "/tim/lembur",
+          "Antrean persetujuan": "/persetujuan",
+          "Kehadiran hari ini": "/kehadiran",
+          "Rekap & laporan": "/rekap",
+          "Kantor & kebijakan": "/kantor",
+          "Pengguna & hierarki": "/pengguna"
+        }
+      },
+      "notes": "Status item aktif mengikuti route saat ini ($app/state page.url.pathname)."
+    },
+    {
+      "component": "icon/arrow-up",
+      "language": "raw",
+      "name": "ArrowUp",
+      "source": "package.json",
+      "template": "import { ArrowUp } from '@lucide/svelte';\n\n<ArrowUp size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/building-complex",
+      "language": "raw",
+      "name": "BuildingComplex",
+      "source": "package.json",
+      "template": "import { BuildingComplex } from '@lucide/svelte';\n\n<BuildingComplex size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/calendar",
+      "language": "raw",
+      "name": "Calendar",
+      "source": "package.json",
+      "template": "import { Calendar } from '@lucide/svelte';\n\n<Calendar size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/chart-column",
+      "language": "raw",
+      "name": "ChartColumn",
+      "source": "package.json",
+      "template": "import { ChartColumn } from '@lucide/svelte';\n\n<ChartColumn size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/check",
+      "language": "raw",
+      "name": "Check",
+      "source": "package.json",
+      "template": "import { Check } from '@lucide/svelte';\n\n<Check size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/chevron-down",
+      "language": "raw",
+      "name": "ChevronDown",
+      "source": "package.json",
+      "template": "import { ChevronDown } from '@lucide/svelte';\n\n<ChevronDown size={16} />"
+    },
+    {
+      "component": "icon/chevron-left",
+      "language": "raw",
+      "name": "ChevronLeft",
+      "source": "package.json",
+      "template": "import { ChevronLeft } from '@lucide/svelte';\n\n<ChevronLeft size={16} />"
+    },
+    {
+      "component": "icon/chevron-right",
+      "language": "raw",
+      "name": "ChevronRight",
+      "source": "package.json",
+      "template": "import { ChevronRight } from '@lucide/svelte';\n\n<ChevronRight size={16} />"
+    },
+    {
+      "component": "icon/circle-check",
+      "language": "raw",
+      "name": "CircleCheck",
+      "source": "package.json",
+      "template": "import { CircleCheck } from '@lucide/svelte';\n\n<CircleCheck size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/circle-exclamation-point",
+      "language": "raw",
+      "name": "CircleExclamationPoint",
+      "source": "package.json",
+      "template": "import { CircleExclamationPoint } from '@lucide/svelte';\n\n<CircleExclamationPoint size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/circle-user-round",
+      "language": "raw",
+      "name": "CircleUserRound",
+      "source": "package.json",
+      "template": "import { CircleUserRound } from '@lucide/svelte';\n\n<CircleUserRound size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/clipboard-list",
+      "language": "raw",
+      "name": "ClipboardList",
+      "source": "package.json",
+      "template": "import { ClipboardList } from '@lucide/svelte';\n\n<ClipboardList size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/clock",
+      "language": "raw",
+      "name": "Clock",
+      "source": "package.json",
+      "template": "import { Clock } from '@lucide/svelte';\n\n<Clock size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/download",
+      "language": "raw",
+      "name": "Download",
+      "source": "package.json",
+      "template": "import { Download } from '@lucide/svelte';\n\n<Download size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/file-text",
+      "language": "raw",
+      "name": "FileText",
+      "source": "package.json",
+      "template": "import { FileText } from '@lucide/svelte';\n\n<FileText size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/funnel",
+      "language": "raw",
+      "name": "Funnel",
+      "source": "package.json",
+      "template": "import { Funnel } from '@lucide/svelte';\n\n<Funnel size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/house",
+      "language": "raw",
+      "name": "House",
+      "source": "package.json",
+      "template": "import { House } from '@lucide/svelte';\n\n<House size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/key-round",
+      "language": "raw",
+      "name": "KeyRound",
+      "source": "package.json",
+      "template": "import { KeyRound } from '@lucide/svelte';\n\n<KeyRound size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/layout-dashboard",
+      "language": "raw",
+      "name": "LayoutDashboard",
+      "source": "package.json",
+      "template": "import { LayoutDashboard } from '@lucide/svelte';\n\n<LayoutDashboard size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/list-checks",
+      "language": "raw",
+      "name": "ListChecks",
+      "source": "package.json",
+      "template": "import { ListChecks } from '@lucide/svelte';\n\n<ListChecks size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/log-in",
+      "language": "raw",
+      "name": "LogIn",
+      "source": "package.json",
+      "template": "import { LogIn } from '@lucide/svelte';\n\n<LogIn size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/log-out",
+      "language": "raw",
+      "name": "LogOut",
+      "source": "package.json",
+      "template": "import { LogOut } from '@lucide/svelte';\n\n<LogOut size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/map-pin",
+      "language": "raw",
+      "name": "MapPin",
+      "source": "package.json",
+      "template": "import { MapPin } from '@lucide/svelte';\n\n<MapPin size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/network",
+      "language": "raw",
+      "name": "Network",
+      "source": "package.json",
+      "template": "import { Network } from '@lucide/svelte';\n\n<Network size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/paperclip",
+      "language": "raw",
+      "name": "Paperclip",
+      "source": "package.json",
+      "template": "import { Paperclip } from '@lucide/svelte';\n\n<Paperclip size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/plus",
+      "language": "raw",
+      "name": "Plus",
+      "source": "package.json",
+      "template": "import { Plus } from '@lucide/svelte';\n\n<Plus size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/refresh-cw",
+      "language": "raw",
+      "name": "RefreshCw",
+      "source": "package.json",
+      "template": "import { RefreshCw } from '@lucide/svelte';\n\n<RefreshCw size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/rotate-ccw-clock",
+      "language": "raw",
+      "name": "RotateCcwClock",
+      "source": "package.json",
+      "template": "import { RotateCcwClock } from '@lucide/svelte';\n\n<RotateCcwClock size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/search",
+      "language": "raw",
+      "name": "Search",
+      "source": "package.json",
+      "template": "import { Search } from '@lucide/svelte';\n\n<Search size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/smartphone",
+      "language": "raw",
+      "name": "Smartphone",
+      "source": "package.json",
+      "template": "import { Smartphone } from '@lucide/svelte';\n\n<Smartphone size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/timer",
+      "language": "raw",
+      "name": "Timer",
+      "source": "package.json",
+      "template": "import { Timer } from '@lucide/svelte';\n\n<Timer size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/user-plus",
+      "language": "raw",
+      "name": "UserPlus",
+      "source": "package.json",
+      "template": "import { UserPlus } from '@lucide/svelte';\n\n<UserPlus size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/users",
+      "language": "raw",
+      "name": "Users",
+      "source": "package.json",
+      "template": "import { Users } from '@lucide/svelte';\n\n<Users size={18} strokeWidth={1.75} />"
+    },
+    {
+      "component": "icon/x",
+      "language": "raw",
+      "name": "X",
+      "source": "package.json",
+      "template": "import { X } from '@lucide/svelte';\n\n<X size={18} strokeWidth={1.75} />"
+    }
+  ]
+}
