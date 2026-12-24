@@ -10,10 +10,24 @@
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import PagedState from '#lib/components/PagedState.svelte';
-	import { Download, FileSpreadsheet, Search, ArrowDown, ArrowUp } from '@lucide/svelte';
+	import {
+		Download,
+		FileText,
+		Search,
+		ArrowDown,
+		ArrowUp,
+		Calendar,
+		ChartColumn,
+		ChevronLeft,
+		ChevronRight,
+		ChevronDown
+	} from '@lucide/svelte';
 
 	let month = $state(thisMonth());
 	let year = $derived(Number(month.slice(0, 4)));
+	let monthShort = $derived(
+		new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(`${month}-01T00:00:00`))
+	);
 
 	// One report snapshot per period gives everyone's recap (the recap endpoint is
 	// per person); the snapshot is also what Excel exports. The API finds it by period.
@@ -68,6 +82,36 @@
 
 	const rate = (s: Summary) => (s.working_days ? Math.round(((s.working_days - s.unexcused) / s.working_days) * 100) : 100);
 
+	// Period summary & daily late bar chart matching D5 design.
+	let periodStats = $derived.by(() => {
+		const list = current?.data.summary ?? [];
+		if (!list.length) return null;
+		const workdays = Math.max(...list.map((s) => s.working_days));
+		const totalWork = list.reduce((a, s) => a + s.working_days, 0);
+		const totalUnexcused = list.reduce((a, s) => a + s.unexcused, 0);
+		const avgRate = totalWork ? Math.round(((totalWork - totalUnexcused) / totalWork) * 100) : 100;
+		const totalLate = list.reduce((a, s) => a + s.late, 0);
+		const totalOt = list.reduce((a, s) => a + s.overtime_minutes, 0);
+		const totalLeave = list.reduce((a, s) => a + s.annual_leave, 0);
+		return { workdays, avgRate, totalLate, totalOt, totalLeave };
+	});
+
+	let dailyLate = $derived.by(() => {
+		const details = current?.data.details ?? [];
+		const map = new Map<string, number>();
+		for (const d of details) {
+			if (!d.workday) continue;
+			map.set(d.work_date, (map.get(d.work_date) ?? 0) + (d.late_minutes > 0 ? 1 : 0));
+		}
+		const bars = [...map.entries()]
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([date, count]) => ({ date, day: String(Number(date.slice(8, 10))), count }));
+		const max = Math.max(1, ...bars.map((b) => b.count));
+		const peakCount = Math.max(0, ...bars.map((b) => b.count));
+		const peaks = peakCount > 0 ? bars.filter((b) => b.count === peakCount).map((b) => dateShort(b.date)) : [];
+		return { bars, max, peakCount, peaks };
+	});
+
 	// The snapshot is already in memory, so its table sorts, searches and pages here.
 	type Col = 'name' | 'working_days' | 'present' | 'late' | 'unexcused' | 'annual_leave' | 'sick' | 'wfh' | 'overtime_minutes' | 'rate';
 	let sortBy = $state<Col>('unexcused');
@@ -88,7 +132,16 @@
 		})
 	);
 	let pages = $derived(Math.max(1, Math.ceil(sorted.length / size)));
-	let shown = $derived(sorted.slice((Math.min(pageNo, pages) - 1) * size, Math.min(pageNo, pages) * size));
+	let safePage = $derived(Math.min(pageNo, pages));
+	let shown = $derived(sorted.slice((safePage - 1) * size, safePage * size));
+	let pageNums = $derived.by(() => {
+		const out: (number | null)[] = [];
+		for (let n = 1; n <= pages; n++) {
+			if (n === 1 || n === pages || Math.abs(n - safePage) <= 1) out.push(n);
+			else if (out.at(-1) !== null) out.push(null);
+		}
+		return out;
+	});
 	$effect(() => {
 		query;
 		size;
@@ -105,11 +158,11 @@
 	const cols: [Col, string][] = [
 		['working_days', 'Hari kerja'],
 		['present', 'Hadir'],
+		['wfh', 'WFH'],
 		['late', 'Terlambat'],
-		['unexcused', 'Tanpa keterangan'],
+		['unexcused', 'Tanpa ket.'],
 		['annual_leave', 'Cuti'],
 		['sick', 'Sakit'],
-		['wfh', 'WFH'],
 		['overtime_minutes', 'Lembur']
 	];
 </script>
@@ -129,19 +182,31 @@
 	<div class="page-head">
 		<div>
 			<h1>Rekap & laporan</h1>
-			<p>{period ? `Periode ${dateShort(period.start)} sampai ${dateShort(period.end)} ${period.end.slice(0, 4)}` : 'Rekap mengikuti tanggal cut-off kantor'}</p>
+			<p>
+				{period
+					? `Periode ${dateShort(period.start)} sampai ${dateShort(period.end)} ${period.end.slice(0, 4)}${office.data ? `, cut-off tanggal ${office.data.cutoff_day}` : ''}`
+					: 'Rekap mengikuti tanggal cut-off kantor'}
+			</p>
 		</div>
-		<div class="actions">
-			<label>
-				<span class="sr-only">Bulan rekap</span>
-				<input class="month" type="month" bind:value={month} max={thisMonth()} />
+		<div class="head-controls">
+			{#if current}
+				<label class="search-head">
+					<span class="sr-only">Cari karyawan di rekap</span>
+					<Search size={14} strokeWidth={1.75} aria-hidden="true" />
+					<input type="search" bind:value={query} placeholder="Cari nama karyawan" />
+				</label>
+			{/if}
+			<label class="month-chip" aria-label="Bulan rekap">
+				<Calendar size={14} strokeWidth={1.75} aria-hidden="true" />
+				<span>{monthShort}</span>
+				<input type="month" bind:value={month} max={thisMonth()} />
 			</label>
-			<button class="btn" type="button" disabled={make.busy || !period} onclick={generate}>
-				<FileSpreadsheet size={16} />{make.busy ? 'Membuat…' : current ? 'Buat ulang rekap' : 'Buat rekap'}
+			<button class={["btn", { primary: !current }]} type="button" disabled={make.busy || !period} onclick={generate}>
+				{make.busy ? 'Membuat…' : current ? 'Buat ulang rekap' : 'Buat rekap'}
 			</button>
 			{#if current}
 				<button class="btn primary" type="button" onclick={() => download(`/reports/${current!.report.id}/export`, `rekap-${month}.xlsx`)}>
-					<Download size={16} />Unduh Excel
+					<Download size={16} strokeWidth={1.75} />Unduh Excel
 				</button>
 			{/if}
 		</div>
@@ -158,119 +223,291 @@
 	{:else if loadingCurrent && !current}
 		<p class="muted loading">Memuat rekap {monthLabel(month)}…</p>
 	{:else if current}
-			<p class="muted small stamp">
-				Dibuat {dateTime(current.report.generated_at)} oleh {current.report.generated_by_name}. Data setelahnya masuk saat rekap dibuat ulang.
-			</p>
-			<div class="toolbar">
-				<label class="search">
-					<span class="sr-only">Cari karyawan di rekap</span>
-					<Search size={16} aria-hidden="true" />
-					<input type="search" bind:value={query} placeholder="Cari nama karyawan" />
-				</label>
+		{#if periodStats}
+			<div class="analytics">
+				<section class="card chart-card">
+					<div class="card-head">
+						<h2>Karyawan terlambat per hari kerja</h2>
+						<span class="muted small">jumlah orang</span>
+					</div>
+					{#if dailyLate.bars.length}
+						<div class="bars" role="img" aria-label="Grafik jumlah karyawan terlambat per hari kerja">
+							{#each dailyLate.bars as b (b.date)}
+								<div class="bar-col" title="{dateShort(b.date)}: {b.count} terlambat">
+									<div class="bar-track">
+										<span
+											class={["bar-fill", { peak: dailyLate.peakCount > 0 && b.count === dailyLate.peakCount }]}
+											style:height="{b.count === 0 ? 6 : Math.max(12, Math.round((b.count / dailyLate.max) * 100))}%"
+										></span>
+									</div>
+									<span class="bar-day">{b.day}</span>
+								</div>
+							{/each}
+						</div>
+						<p class="muted small">
+							{#if dailyLate.peaks.length}
+								Puncak {dailyLate.peaks.slice(0, 3).join(' dan ')} ({dailyLate.peakCount} orang).
+							{:else}
+								Tidak ada keterlambatan tercatat di periode ini.
+							{/if}
+							Dibuat {dateTime(current.report.generated_at)} oleh {current.report.generated_by_name}.
+						</p>
+					{:else}
+						<p class="muted small">Rincian harian belum tersedia pada snapshot ini.</p>
+					{/if}
+				</section>
+
+				<section class="card summary-card">
+					<h2>Ringkasan periode</h2>
+					<div class="kv-list">
+						<div class="kv"><span>Hari kerja</span><strong>{periodStats.workdays}</strong></div>
+						<div class="kv"><span>Kehadiran</span><strong>{periodStats.avgRate}%</strong></div>
+						<div class="kv"><span>Terlambat</span><strong>{periodStats.totalLate} kali</strong></div>
+						<div class="kv"><span>Lembur disetujui</span><strong>{periodStats.totalOt ? duration(periodStats.totalOt) : '0 jam'}</strong></div>
+						<div class="kv"><span>Cuti terpakai</span><strong>{periodStats.totalLeave} hari</strong></div>
+					</div>
+				</section>
 			</div>
-			<div class="table-wrap">
-				<table>
-					<thead>
+		{/if}
+
+		<div class="table-wrap">
+			<table>
+				<thead>
+					<tr>
+						{@render head('name', 'Karyawan', false)}
+						{#each cols as [c, l] (c)}{@render head(c, l)}{/each}
+						<th class="num">Jatah cuti</th>
+						{@render head('rate', 'Kehadiran')}
+					</tr>
+				</thead>
+				<tbody>
+					{#each shown as s (s.user_id)}
 						<tr>
-							{@render head('name', 'Karyawan', false)}
-							{#each cols as [c, l] (c)}{@render head(c, l)}{/each}
-							<th class="num">Jatah cuti</th>
-							{@render head('rate', 'Kehadiran')}
+							<td><div class="person"><Avatar name={s.name} /><strong>{s.name}</strong></div></td>
+							<td class="num">{s.working_days}</td>
+							<td class="num">{s.present}</td>
+							<td class="num">{s.wfh}</td>
+							<td class={["num", { warn: s.late > 0 && s.late <= 3, alert: s.late > 3, muted: s.late === 0 }]}>{s.late}</td>
+							<td class={["num", { alert: s.unexcused > 0, muted: s.unexcused === 0 }]}>{s.unexcused}</td>
+							<td class="num">{s.annual_leave}</td>
+							<td class="num">{s.sick}</td>
+							<td class="num">{s.overtime_minutes ? duration(s.overtime_minutes) : '-'}</td>
+							<td class="num">{leave.get(s.user_id) ?? '-'}</td>
+							<td class="num"><strong>{rate(s)}%</strong></td>
 						</tr>
-					</thead>
-					<tbody>
-						{#each shown as s (s.user_id)}
-							<tr>
-								<td><div class="person"><Avatar name={s.name} /><strong>{s.name}</strong></div></td>
-								<td class="num">{s.working_days}</td>
-								<td class="num">{s.present}</td>
-								<td class="num">{s.late}</td>
-								<td class={["num", { alert: s.unexcused > 0 }]}>{s.unexcused}</td>
-								<td class="num">{s.annual_leave}</td>
-								<td class="num">{s.sick}</td>
-								<td class="num">{s.wfh}</td>
-								<td class="num">{s.overtime_minutes ? duration(s.overtime_minutes) : '-'}</td>
-								<td class="num">{leave.get(s.user_id) ?? '-'}</td>
-								<td class="num"><strong>{rate(s)}%</strong></td>
-							</tr>
-						{:else}
-							<tr><td colspan="11" class="empty">{query ? `Tidak ada karyawan bernama “${query}”.` : 'Tidak ada karyawan di periode ini.'}</td></tr>
+					{:else}
+						<tr><td colspan="11" class="empty">{query ? `Tidak ada karyawan bernama “${query}”.` : 'Tidak ada karyawan di periode ini.'}</td></tr>
+					{/each}
+				</tbody>
+			</table>
+			{#if sorted.length}
+				<nav class="pager" aria-label="Halaman rekap">
+					<p class="range">
+						{((safePage - 1) * size + 1).toLocaleString('id-ID')} sampai {Math.min(sorted.length, safePage * size).toLocaleString('id-ID')} dari {sorted.length.toLocaleString('id-ID')} karyawan
+					</p>
+					<div class="pages">
+						<button type="button" class="step" disabled={safePage <= 1} onclick={() => pageNo--} aria-label="Halaman sebelumnya">
+							<ChevronLeft size={16} strokeWidth={1.75} />
+						</button>
+						{#each pageNums as n, i (n ?? `gap-${i}`)}
+							{#if n === null}
+								<span class="gap" aria-hidden="true">…</span>
+							{:else}
+								<button type="button" aria-current={n === safePage ? 'page' : undefined} onclick={() => (pageNo = n)} aria-label="Halaman {n}">{n}</button>
+							{/if}
 						{/each}
-					</tbody>
-				</table>
-				{#if sorted.length}
-					<nav class="pager" aria-label="Halaman rekap">
-						<span class="muted">{((Math.min(pageNo, pages) - 1) * size + 1).toLocaleString('id-ID')} sampai {Math.min(sorted.length, Math.min(pageNo, pages) * size).toLocaleString('id-ID')} dari {sorted.length.toLocaleString('id-ID')} karyawan</span>
-						<span class="actions">
-							<button class="btn sm" type="button" disabled={pageNo <= 1} onclick={() => pageNo--}>Sebelumnya</button>
-							<span class="muted">Halaman {Math.min(pageNo, pages)} dari {pages}</span>
-							<button class="btn sm" type="button" disabled={pageNo >= pages} onclick={() => pageNo++}>Berikutnya</button>
-							<select aria-label="Per halaman" bind:value={size}>
-								{#each pageSizes as s (s)}<option value={s}>{s} per halaman</option>{/each}
+						<button type="button" class="step" disabled={safePage >= pages} onclick={() => pageNo++} aria-label="Halaman berikutnya">
+							<ChevronRight size={16} strokeWidth={1.75} />
+						</button>
+					</div>
+					<label class="size">
+						<span>Per halaman</span>
+						<span class="select-wrap">
+							<select bind:value={size}>
+								{#each pageSizes as s (s)}<option value={s}>{s}</option>{/each}
 							</select>
+							<ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
 						</span>
-					</nav>
-				{/if}
-			</div>
+					</label>
+				</nav>
+			{/if}
+		</div>
 	{:else if period}
-			<div class="empty card">
-				<strong>Belum ada rekap {monthLabel(month)}.</strong>
-				Buat rekap untuk mengambil data seluruh karyawan di periode ini. Rekap yang sama bisa diunduh sebagai Excel.
+		<div class="card empty-recap">
+			<div class="icon-wrap" aria-hidden="true">
+				<ChartColumn size={22} strokeWidth={1.75} />
 			</div>
+			<h2>Belum ada rekap {monthLabel(month)}</h2>
+			<p class="muted">
+				Buat rekap untuk mengambil data seluruh karyawan di periode ini. Rekap yang sama bisa diunduh sebagai Excel.
+			</p>
+			<button class="btn primary" type="button" disabled={make.busy} onclick={generate}>
+				{make.busy ? 'Membuat…' : `Buat rekap ${monthLabel(month)}`}
+			</button>
+		</div>
 	{/if}
 
-	<section class="history">
+	<section class="card history">
 		<div class="history-head">
 			<h2>Laporan tersimpan</h2>
-			<div class="toolbar">
-				<SearchBox list={saved} label="Cari laporan" placeholder="Cari judul laporan" />
-				<label class="filter">
-					<span>Tahun</span>
-					<input type="number" min="2000" max="9999" placeholder="Semua" value={saved.filters.year} onchange={(e) => saved.setFilter('year', e.currentTarget.value)} />
-				</label>
+			<div class="history-controls">
+				<SearchBox list={saved} compact label="Cari laporan" placeholder="Cari judul laporan" />
+				<input
+					class="year-input"
+					type="number"
+					min="2000"
+					max="9999"
+					aria-label="Filter tahun"
+					placeholder="Tahun"
+					value={saved.filters.year}
+					onchange={(e) => saved.setFilter('year', e.currentTarget.value)}
+				/>
 			</div>
 		</div>
-		<div class="table-wrap">
-			<PagedState list={saved} what="laporan">
-				{#snippet empty()}
-					<p class="empty"><strong>Belum ada laporan tersimpan.</strong> Laporan muncul di sini setelah rekap dibuat.</p>
-				{/snippet}
-				<table>
-					<thead><tr><th>Judul</th><th>Periode</th><th>Dibuat</th><th><span class="sr-only">Aksi</span></th></tr></thead>
-					<tbody>
-						{#each saved.items as r (r.id)}
-							<tr>
-								<td><strong>{r.title}</strong></td>
-								<td>{dateShort(r.start_date)} sampai {dateShort(r.end_date)} {r.end_date.slice(0, 4)}</td>
-								<td class="muted">{dateTime(r.generated_at)}, {r.generated_by_name}</td>
-								<td class="num"><button class="link" type="button" onclick={() => download(`/reports/${r.id}/export`, `laporan-${r.id}.xlsx`)}>Unduh Excel</button></td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
+		<PagedState list={saved} what="laporan">
+			{#snippet empty()}
+				<p class="empty"><strong>Belum ada laporan tersimpan.</strong> Laporan muncul di sini setelah rekap dibuat.</p>
+			{/snippet}
+			<ul class="report-list">
+				{#each saved.items as r (r.id)}
+					<li>
+						<FileText size={18} strokeWidth={1.75} aria-hidden="true" />
+						<div class="r-info">
+							<strong>{r.title}</strong>
+							<span>{dateShort(r.start_date)} sampai {dateShort(r.end_date)} {r.end_date.slice(0, 4)}, dibuat {r.generated_by_name}</span>
+						</div>
+						<button class="link excel-link" type="button" onclick={() => download(`/reports/${r.id}/export`, `laporan-${r.id}.xlsx`)}>
+							<Download size={14} strokeWidth={2} />Excel
+						</button>
+					</li>
+				{/each}
+			</ul>
+			<div class="history-pager">
 				<Pagination list={saved} noun="laporan" />
-			</PagedState>
-		</div>
+			</div>
+		</PagedState>
 	</section>
 {/if}
 
 <style>
-	.month {
-		min-height: 38px;
-		width: auto;
-	}
-
 	.notice {
 		margin-bottom: 12px;
 	}
 
-	.stamp {
-		margin-bottom: 8px;
+	.search-head {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		width: min(260px, 100%);
+		color: var(--muted);
+	}
+
+	.search-head :global(svg) {
+		position: absolute;
+		left: 11px;
+		pointer-events: none;
+	}
+
+	.search-head input {
+		min-height: 34px;
+		padding: 6px 10px 6px 30px;
+		border-width: 1px;
+		border-radius: var(--r-md);
+		font-size: 12px;
+		font-weight: 400;
+	}
+
+	.analytics {
+		display: grid;
+		grid-template-columns: minmax(0, 2.75fr) minmax(260px, 300px);
+		gap: 16px;
+		margin-bottom: 16px;
+		align-items: stretch;
+	}
+
+	.chart-card {
+		display: grid;
+		gap: 10px;
+	}
+
+	.bars {
+		display: flex;
+		align-items: flex-end;
+		gap: 8px;
+		height: 128px;
+		overflow-x: auto;
+		padding-top: 8px;
+	}
+
+	.bar-col {
+		display: grid;
+		justify-items: center;
+		gap: 4px;
+		flex: 1 0 18px;
+		max-width: 28px;
+		height: 100%;
+		grid-template-rows: 1fr auto;
+	}
+
+	.bar-track {
+		width: 18px;
+		height: 100%;
+		display: flex;
+		align-items: flex-end;
+	}
+
+	.bar-fill {
+		width: 100%;
+		border-radius: 4px 4px 2px 2px;
+		background: var(--blue);
+	}
+
+	.bar-fill.peak {
+		background: var(--late);
+	}
+
+	.bar-day {
+		font-size: 11px;
+		font-weight: 500;
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.summary-card {
+		display: grid;
+		align-content: start;
+		gap: 10px;
+	}
+
+	.kv-list {
+		display: grid;
+		gap: 9px;
+	}
+
+	.kv {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+		font-size: 13px;
+	}
+
+	.kv span {
+		color: var(--muted);
+	}
+
+	.kv strong {
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+
+	td.warn {
+		color: var(--late);
+		font-weight: 600;
 	}
 
 	td.alert {
 		color: var(--error);
-		font-weight: 800;
+		font-weight: 700;
 	}
 
 	.loading {
@@ -278,47 +515,118 @@
 		font-size: 13px;
 	}
 
+	.empty-recap {
+		display: grid;
+		justify-items: center;
+		text-align: center;
+		gap: 12px;
+		padding: 40px 32px;
+	}
+
+	.empty-recap .icon-wrap {
+		display: grid;
+		place-items: center;
+		width: 48px;
+		height: 48px;
+		border-radius: 50%;
+		background: var(--blue-soft);
+		color: var(--blue);
+	}
+
+	.empty-recap h2 {
+		font-size: 17px;
+		font-weight: 800;
+	}
+
+	.empty-recap p {
+		max-width: 460px;
+		font-size: 13px;
+	}
+
 	.history {
-		margin-top: 24px;
+		margin-top: 16px;
+		display: grid;
+		gap: 12px;
 	}
 
 	.history-head {
 		display: flex;
 		justify-content: space-between;
-		align-items: flex-end;
+		align-items: center;
 		gap: 12px;
 		flex-wrap: wrap;
-		margin-bottom: 4px;
 	}
 
-	.history h2 {
-		font-size: 15px;
-		font-weight: 800;
-		margin-bottom: 12px;
-	}
-
-	.history .filter input {
-		min-width: 0;
-		width: 110px;
-	}
-
-	.search {
-		position: relative;
+	.history-controls {
 		display: flex;
 		align-items: center;
-		flex: 1 1 240px;
-		max-width: 340px;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+
+	.year-input {
+		width: 96px;
+		min-height: 34px;
+		padding: 4px 10px;
+		border-width: 1px;
+		border-radius: var(--r-md);
+		font-size: 12px;
+	}
+
+	.report-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+	}
+
+	.report-list li {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 10px 0;
+		border-top: 1px solid var(--line);
+	}
+
+	.report-list li:first-child {
+		border-top: 0;
+		padding-top: 0;
+	}
+
+	.report-list li > :global(svg) {
+		flex: none;
+		color: var(--label);
+	}
+
+	.r-info {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.r-info strong {
+		display: block;
+		font-size: 13px;
+		font-weight: 700;
+	}
+
+	.r-info span {
+		display: block;
+		font-size: 11px;
 		color: var(--muted);
 	}
 
-	.search :global(svg) {
-		position: absolute;
-		left: 12px;
-		pointer-events: none;
+	.excel-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 12px;
+		white-space: nowrap;
 	}
 
-	.search input {
-		padding-left: 36px;
+	.history-pager {
+		margin: 0 -16px -16px;
+		overflow: hidden;
+		border-radius: 0 0 var(--r-card) var(--r-card);
 	}
 
 	.sort {
@@ -345,12 +653,100 @@
 		flex-wrap: wrap;
 		padding: 10px 14px;
 		border-top: 1px solid var(--line);
+		background: var(--white);
 		font-size: 13px;
 	}
 
-	.pager select {
+	.range {
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.pages {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.pages button {
+		min-width: 32px;
+		height: 32px;
+		padding: 0 8px;
+		border: 1px solid transparent;
+		border-radius: var(--r-md);
+		background: none;
+		font: inherit;
+		font-size: 13px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		color: var(--ink);
+		cursor: pointer;
+	}
+
+	.pages button:hover:not(:disabled) {
+		border-color: var(--line);
+	}
+
+	.pages button[aria-current='page'] {
+		background: var(--blue);
+		color: var(--white);
+	}
+
+	.pages .step {
+		display: grid;
+		place-items: center;
+		border-color: var(--line);
+		color: var(--label);
+	}
+
+	.pages button:disabled {
+		color: #a9b2c1;
+		cursor: not-allowed;
+	}
+
+	.gap {
+		padding: 0 4px;
+		color: var(--muted);
+	}
+
+	.size {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+
+	.select-wrap {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		color: var(--label);
+	}
+
+	.select-wrap select {
+		appearance: none;
 		width: auto;
-		min-height: 30px;
-		padding: 2px 8px;
+		min-width: 57px;
+		min-height: 32px;
+		padding: 0 26px 0 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--r-md);
+		font-size: 13px;
+		font-weight: 700;
+		color: var(--ink);
+		cursor: pointer;
+	}
+
+	.select-wrap :global(svg) {
+		position: absolute;
+		right: 8px;
+		pointer-events: none;
+	}
+
+	@media (max-width: 980px) {
+		.analytics {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

@@ -8,6 +8,8 @@
 		checkOut,
 		onBlue = false,
 		labels = true,
+		tone = 'blue',
+		showNow = false,
 		now = Date.now()
 	}: {
 		starts: string;
@@ -16,6 +18,8 @@
 		checkOut: string | null;
 		onBlue?: boolean;
 		labels?: boolean;
+		tone?: 'blue' | 'late' | 'missing' | 'idle';
+		showNow?: boolean;
 		now?: number;
 	} = $props();
 
@@ -35,6 +39,7 @@
 	let end = $derived(hm(ends));
 	let mid = $derived(Math.round((start + end) / 2 / 60) * 60);
 	let pct = (m: number) => Math.min(100, Math.max(0, ((m - start) / (end - start)) * 100));
+	let nowPct = $derived(pct(minutesOfDay(now)));
 	let fill = $derived.by(() => {
 		if (!checkIn) return null;
 		const from = pct(minutesOfDay(new Date(checkIn).getTime()));
@@ -44,11 +49,16 @@
 	const fmt = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}.${String(m % 60).padStart(2, '0')}`;
 </script>
 
-<div class={["workday", { "on-blue": onBlue }]}>
+<div class={["workday", tone, { "on-blue": onBlue }]}>
 	<div class="track" role="img" aria-label={checkIn ? `Jam kerja ${starts} sampai ${ends}` : 'Belum absen'}>
 		{#if fill}
 			<span class="fill" style:left="{fill.from}%" style:width="{fill.width}%"></span>
 			{#if fill.open}<span class="now" style:left="{fill.from + fill.width}%"></span>{/if}
+		{:else if tone === 'missing'}
+			<span class="missing-dot"></span>
+			{#if showNow}<span class="now" style:left="{nowPct}%"></span>{/if}
+		{:else if showNow}
+			<span class="now" style:left="{nowPct}%"></span>
 		{/if}
 	</div>
 	{#if labels}
@@ -67,8 +77,8 @@
 	.track {
 		position: relative;
 		height: 8px;
-		border-radius: 999px;
-		background: #e3e8f1;
+		border-radius: 4px;
+		background: var(--off-soft);
 	}
 
 	.fill {
@@ -76,15 +86,29 @@
 		top: 0;
 		bottom: 0;
 		min-width: 8px;
-		border-radius: 999px;
+		border-radius: 4px;
 		background: var(--blue);
+	}
+
+	.late .fill {
+		background: var(--late);
+	}
+
+	.missing-dot {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 8px;
+		height: 8px;
+		border-radius: 4px;
+		background: var(--error);
 	}
 
 	.now {
 		position: absolute;
-		top: -2px;
+		top: -4px;
 		width: 3px;
-		height: 12px;
+		height: 16px;
 		margin-left: -1.5px;
 		border-radius: 2px;
 		background: var(--ink);
@@ -93,14 +117,15 @@
 	.scale {
 		display: flex;
 		justify-content: space-between;
-		margin-top: 4px;
-		font-size: 12px;
+		margin-top: 5px;
+		font-size: 11px;
+		font-weight: 500;
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
 	}
 
 	.on-blue .track {
-		background: rgb(255 255 255 / 0.3);
+		background: rgb(255 255 255 / 0.25);
 	}
 
 	.on-blue .fill {
@@ -112,6 +137,6 @@
 	}
 
 	.on-blue .scale {
-		color: rgb(255 255 255 / 0.85);
+		color: #d6e2fc;
 	}
 </style>

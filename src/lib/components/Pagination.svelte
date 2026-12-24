@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { pageSizes, type PagedList } from '#lib/paged.svelte.js';
-	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, ChevronDown } from '@lucide/svelte';
 
 	// Range, page numbers and page size under a server-paged table.
 	let { list, noun }: { list: PagedList<unknown, unknown>; noun: string } = $props();
@@ -23,7 +23,7 @@
 		</p>
 		<div class="pages">
 			<button type="button" class="step" disabled={list.page <= 1} onclick={() => list.page--} aria-label="Halaman sebelumnya">
-				<ChevronLeft size={16} />
+				<ChevronLeft size={16} strokeWidth={1.75} />
 			</button>
 			{#each numbers as n, i (n ?? `gap-${i}`)}
 				{#if n === null}
@@ -33,14 +33,17 @@
 				{/if}
 			{/each}
 			<button type="button" class="step" disabled={list.page >= list.pages} onclick={() => list.page++} aria-label="Halaman berikutnya">
-				<ChevronRight size={16} />
+				<ChevronRight size={16} strokeWidth={1.75} />
 			</button>
 		</div>
 		<label class="size">
 			<span>Per halaman</span>
-			<select value={list.size} onchange={(e) => list.setSize(Number(e.currentTarget.value))}>
-				{#each pageSizes as s (s)}<option value={s}>{s}</option>{/each}
-			</select>
+			<span class="select-wrap">
+				<select value={list.size} onchange={(e) => list.setSize(Number(e.currentTarget.value))}>
+					{#each pageSizes as s (s)}<option value={s}>{s}</option>{/each}
+				</select>
+				<ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+			</span>
 		</label>
 	</nav>
 {/if}
@@ -74,9 +77,10 @@
 		height: 32px;
 		padding: 0 8px;
 		border: 1px solid transparent;
-		border-radius: var(--r-sm);
+		border-radius: var(--r-md);
 		background: none;
 		font: inherit;
+		font-size: 13px;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		color: var(--ink);
@@ -96,6 +100,7 @@
 		display: grid;
 		place-items: center;
 		border-color: var(--line);
+		color: var(--label);
 	}
 
 	.pages button:disabled {
@@ -116,10 +121,31 @@
 		white-space: nowrap;
 	}
 
-	.size select {
+	.select-wrap {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		color: var(--label);
+	}
+
+	.select-wrap select {
+		appearance: none;
 		width: auto;
+		min-width: 57px;
 		min-height: 32px;
-		padding: 4px 8px;
+		padding: 0 26px 0 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--r-md);
+		font-size: 13px;
+		font-weight: 700;
+		color: var(--ink);
+		cursor: pointer;
+	}
+
+	.select-wrap :global(svg) {
+		position: absolute;
+		right: 8px;
+		pointer-events: none;
 	}
 
 	@media (max-width: 720px) {

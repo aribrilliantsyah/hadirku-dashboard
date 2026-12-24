@@ -1,20 +1,25 @@
-/* Brand tokens from design/DESIGN.md. Royal blue comes from the Hadirku logo. */
+/* Brand tokens from design/DESIGN.md and design/hadirku-dashboard.figcraft. */
 :root {
 	--blue: #1a54e6;
 	--blue-ink: #123fb0;
 	--blue-soft: #e6edfd;
 	--ink: #0e1627;
+	--label: #3d4a5e;
 	--muted: #566174;
 	--mist: #f1f4f9;
+	--off-soft: #e7ebf1;
 	--line: #dce2ec;
 	--white: #fff;
 	--late: #9a4a00;
 	--late-soft: #fdf0dc;
 	--error: #b4232b;
 	--error-soft: #fbe5e6;
+	--error-row: #fdf3f3;
 	--font: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, sans-serif;
 	--r-sm: 6px;
+	--r-md: 8px;
 	--r: 10px;
+	--r-card: 12px;
 	--r-lg: 14px;
 }
 
@@ -67,22 +72,36 @@ a:hover {
 /* Page frame */
 .page-head {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	justify-content: space-between;
-	gap: 16px;
+	gap: 12px;
 	flex-wrap: wrap;
 	margin-bottom: 16px;
 }
 
+.page-head > div:first-child {
+	display: grid;
+	gap: 2px;
+}
+
 .page-head h1 {
-	font-size: 24px;
+	font-size: 22px;
 	font-weight: 800;
 	line-height: 1.25;
+	letter-spacing: -0.01em;
 }
 
 .page-head p {
 	color: var(--muted);
 	font-size: 13px;
+}
+
+.page-head .head-controls {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-left: auto;
 }
 
 .actions {
@@ -95,13 +114,13 @@ a:hover {
 .card {
 	background: var(--white);
 	border: 1px solid var(--line);
-	border-radius: var(--r-lg);
+	border-radius: var(--r-card);
 	padding: 16px;
 }
 
 .card > h2,
 .card-head h2 {
-	font-size: 15px;
+	font-size: 14px;
 	font-weight: 800;
 }
 
@@ -110,7 +129,7 @@ a:hover {
 	justify-content: space-between;
 	align-items: center;
 	gap: 12px;
-	margin-bottom: 12px;
+	margin-bottom: 10px;
 }
 
 .muted {
@@ -132,20 +151,24 @@ a:hover {
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	min-height: 38px;
-	padding: 0 16px;
+	min-height: 40px;
+	padding: 0 18px;
 	border: 1px solid var(--line);
 	border-radius: var(--r);
 	background: var(--white);
 	color: var(--ink);
 	font: inherit;
+	font-size: 14px;
 	font-weight: 700;
 	cursor: pointer;
 	white-space: nowrap;
+	text-decoration: none;
+	transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .btn:hover {
 	border-color: #b9c3d3;
+	text-decoration: none;
 }
 
 .btn:active {
@@ -166,17 +189,44 @@ a:hover {
 
 .btn.primary:hover {
 	background: var(--blue-ink);
+	border-color: var(--blue-ink);
+}
+
+.btn.ink {
+	background: var(--ink);
+	border-color: var(--ink);
+	color: var(--white);
 }
 
 .btn.danger {
 	color: var(--error);
 }
 
+.btn.danger-outline {
+	color: var(--error);
+	border-color: var(--error);
+}
+
+.btn.danger-outline:hover {
+	background: var(--error-soft);
+}
+
+.btn.danger-solid {
+	background: var(--error);
+	border-color: var(--error);
+	color: var(--white);
+}
+
+.btn.danger-solid:hover {
+	background: #961c23;
+	border-color: #961c23;
+}
+
 .btn.sm {
-	min-height: 30px;
-	padding: 0 10px;
+	min-height: 32px;
+	padding: 0 12px;
 	font-size: 13px;
-	border-radius: var(--r-sm);
+	border-radius: var(--r-md);
 }
 
 .link {
@@ -206,9 +256,10 @@ a:hover {
 /* Forms */
 .field {
 	display: grid;
-	gap: 4px;
+	gap: 6px;
 	font-size: 13px;
 	font-weight: 600;
+	color: var(--label);
 }
 
 .field .hint {
@@ -221,19 +272,21 @@ input,
 select,
 textarea {
 	width: 100%;
-	min-height: 40px;
-	padding: 8px 12px;
-	border: 1px solid var(--line);
+	min-height: 43px;
+	padding: 10px 14px;
+	border: 1.5px solid var(--line);
 	border-radius: var(--r);
 	background: var(--white);
 	color: var(--ink);
 	font: inherit;
-	font-weight: 400;
+	font-size: 14px;
+	font-weight: 500;
 }
 
 textarea {
-	min-height: 72px;
+	min-height: 80px;
 	resize: vertical;
+	font-weight: 400;
 }
 
 input:hover,
@@ -291,12 +344,12 @@ input[type='checkbox'] {
 	position: relative;
 	background: var(--white);
 	border: 1px solid var(--line);
-	border-radius: var(--r-lg);
+	border-radius: var(--r-card);
 	overflow-x: auto;
 }
 
 .card .table-wrap {
-	border-radius: var(--r);
+	border-radius: var(--r-card);
 }
 
 table {
@@ -307,19 +360,20 @@ table {
 
 th {
 	text-align: left;
-	font-size: 12px;
+	font-size: 11px;
 	font-weight: 700;
-	color: var(--muted);
+	color: var(--label);
 	background: #f7f9fc;
-	padding: 10px 14px;
+	padding: 8px 14px;
 	white-space: nowrap;
 	border-bottom: 1px solid var(--line);
 }
 
 td {
-	padding: 10px 14px;
+	padding: 9px 14px;
 	border-bottom: 1px solid var(--line);
 	vertical-align: middle;
+	font-weight: 500;
 }
 
 tr:last-child td {
@@ -380,7 +434,11 @@ tr.selected td {
 /* Search and filters share one control height so they line up on the bottom edge. */
 .toolbar input,
 .toolbar select {
-	min-height: 40px;
+	min-height: 36px;
+	padding: 6px 10px;
+	border-width: 1px;
+	border-radius: var(--r-md);
+	font-size: 13px;
 }
 
 .toolbar .end {
@@ -396,16 +454,24 @@ tr.selected td {
 }
 
 .pills button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 	min-height: 30px;
-	padding: 0 12px;
+	padding: 0 11px;
 	border: 1px solid var(--line);
-	border-radius: var(--r-sm);
+	border-radius: var(--r-md);
 	background: var(--white);
 	font: inherit;
-	font-size: 13px;
+	font-size: 12px;
 	font-weight: 700;
 	color: var(--ink);
 	cursor: pointer;
+	transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.pills button:hover:not([aria-pressed='true']) {
+	border-color: #b9c3d3;
 }
 
 .pills button[aria-pressed='true'] {
@@ -415,9 +481,105 @@ tr.selected td {
 }
 
 .pills .count {
-	margin-left: 4px;
 	font-variant-numeric: tabular-nums;
-	opacity: 0.75;
+	opacity: 0.85;
+}
+
+/* Dark date/month pill chip (D2, D5, D8) */
+.month-chip {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	padding: 0 12px;
+	border-radius: var(--r-md);
+	background: var(--ink);
+	color: var(--white);
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.month-chip input[type='month'] {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+	padding: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.month-chip:focus-within {
+	outline: 2px solid var(--blue);
+	outline-offset: 2px;
+}
+
+/* Compact filter select chip with leading icon (D3, D3a) */
+.chip-select {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	color: var(--label);
+}
+
+.chip-select > svg {
+	position: absolute;
+	left: 10px;
+	pointer-events: none;
+}
+
+.chip-select select {
+	width: auto;
+	min-height: 32px;
+	padding: 4px 10px 4px 30px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-md);
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--ink);
+	cursor: pointer;
+}
+
+/* Inline approval stage pill (D1, D3, D9) */
+.stage-chips {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.stage-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 6px;
+	border-radius: var(--r-sm);
+	font-size: 11px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.stage-pill.done {
+	background: var(--blue-soft);
+	color: var(--blue-ink);
+}
+
+.stage-pill.wait {
+	background: var(--late-soft);
+	color: var(--late);
+}
+
+.stage-pill.bad {
+	background: var(--error-soft);
+	color: var(--error);
+}
+
+.stage-pill.off {
+	background: var(--off-soft);
+	color: var(--label);
 }
 
 /* Messages */

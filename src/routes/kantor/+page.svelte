@@ -7,6 +7,7 @@
 	import type { Office, AbsenceType, Holiday } from '#lib/types.js';
 	import Loaded from '#lib/components/Loaded.svelte';
 	import NoAccess from '#lib/components/NoAccess.svelte';
+	import Dialog from '#lib/components/Dialog.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import PagedState from '#lib/components/PagedState.svelte';
 	import { Plus, X, Calendar } from '@lucide/svelte';
@@ -27,18 +28,37 @@
 	async function saveOffice(e: SubmitEvent) {
 		e.preventDefault();
 		if (!form) return;
-		const ok = await save.run(() => api('PUT', '/office', { ...form, radius_m: Number(form!.radius_m), annual_leave: Number(form!.annual_leave), cutoff_day: Number(form!.cutoff_day), latitude: Number(form!.latitude), longitude: Number(form!.longitude) }), 'Pengaturan kantor disimpan.');
+		const ok = await save.run(
+			() =>
+				api('PUT', '/office', {
+					...form,
+					radius_m: Number(form!.radius_m),
+					annual_leave: Number(form!.annual_leave),
+					cutoff_day: Number(form!.cutoff_day),
+					latitude: Number(form!.latitude),
+					longitude: Number(form!.longitude)
+				}),
+			'Pengaturan kantor disimpan.'
+		);
 		if (ok) {
 			await office.reload();
 			form = { ...office.data! };
 		}
 	}
 
+	let addModalOpen = $state(false);
+
 	const typeAct = new Action();
 	let newType = $state('');
 	let newCut = $state(false);
 	async function updateType(t: AbsenceType, patch: Partial<AbsenceType>) {
-		if (await typeAct.run(() => api('PUT', `/absence-types/${t.id}`, { name: t.name, cut_annual_leave: t.cut_annual_leave, active: t.active, ...patch }))) types.reload();
+		if (
+			await typeAct.run(() =>
+				api('PUT', `/absence-types/${t.id}`, { name: t.name, cut_annual_leave: t.cut_annual_leave, active: t.active, ...patch })
+			)
+		) {
+			types.reload();
+		}
 	}
 	async function addType(e: SubmitEvent) {
 		e.preventDefault();
@@ -71,34 +91,41 @@
 {#if !session.manager}
 	<NoAccess who="HRD dan admin" />
 {:else}
-	<form onsubmit={saveOffice}>
-		<div class="page-head">
-			<div>
-				<h1>Pengaturan kantor</h1>
-				<p>Berlaku untuk semua karyawan setelah disimpan.</p>
-			</div>
-			<div class="actions">
-				<button class="btn" type="button" disabled={!dirty || save.busy} onclick={() => (form = { ...office.data! })}>Batalkan</button>
-				<button class="btn primary" type="submit" disabled={!dirty || save.busy}>{save.busy ? 'Menyimpan…' : 'Simpan perubahan'}</button>
-			</div>
+	<div class="page-head">
+		<div>
+			<h1>Pengaturan kantor</h1>
+			<p>Berlaku untuk semua karyawan setelah disimpan.</p>
 		</div>
-		{#if save.error}<div class="notice error" role="alert">{save.error}</div>{/if}
-		{#if save.done && !dirty}<div class="notice info" role="status">{save.done}</div>{/if}
+		<div class="actions">
+			<button class="btn" type="button" disabled={!dirty || save.busy} onclick={() => (form = { ...office.data! })}>Batalkan</button>
+			<button class="btn primary" type="submit" form="office-form" disabled={!dirty || save.busy}>
+				{save.busy ? 'Menyimpan…' : 'Simpan perubahan'}
+			</button>
+		</div>
+	</div>
 
-		<Loaded resource={office} what="pengaturan kantor">
-			{#if form}
-				<div class="card sections">
+	{#if save.error}<div class="notice error" role="alert">{save.error}</div>{/if}
+	{#if save.done && !dirty}<div class="notice info" role="status">{save.done}</div>{/if}
+	{#if typeAct.done}<div class="notice info" role="status">{typeAct.done}</div>{/if}
+	{#if dayAct.done}<div class="notice info" role="status">{dayAct.done}</div>{/if}
+
+	<div class="card sections">
+		<form id="office-form" onsubmit={saveOffice}>
+			<Loaded resource={office} what="pengaturan kantor">
+				{#if form}
 					<section>
 						<header><h2>Lokasi kantor</h2><p>Titik dan radius menentukan siapa yang boleh absen WFO.</p></header>
-						<div class="grid-2">
-							<label class="field">Nama kantor<input bind:value={form.name} required maxlength="200" /></label>
-							<label class="field">Radius (meter)<input type="number" min="1" max="100000" bind:value={form.radius_m} required /></label>
-							<label class="field">Latitude<input type="number" step="any" min="-90" max="90" bind:value={form.latitude} required /></label>
-							<label class="field">Longitude<input type="number" step="any" min="-180" max="180" bind:value={form.longitude} required /></label>
+						<div class="content">
+							<div class="grid-2">
+								<label class="field">Nama kantor<input bind:value={form.name} required maxlength="200" /></label>
+								<label class="field">Radius (meter)<input type="number" min="1" max="100000" bind:value={form.radius_m} required /></label>
+								<label class="field">Latitude<input type="number" step="any" min="-90" max="90" bind:value={form.latitude} required /></label>
+								<label class="field">Longitude<input type="number" step="any" min="-180" max="180" bind:value={form.longitude} required /></label>
+							</div>
+							{#if form.latitude === 0 && form.longitude === 0}
+								<p class="notice warn small">Koordinat masih 0, 0 dari data contoh. Isi lokasi kantor sebelum karyawan absen WFO.</p>
+							{/if}
 						</div>
-						{#if form.latitude === 0 && form.longitude === 0}
-							<p class="notice warn small">Koordinat masih 0, 0 dari data contoh. Isi lokasi kantor sebelum karyawan absen WFO.</p>
-						{/if}
 					</section>
 					<section>
 						<header><h2>Jam kerja</h2><p>Absen setelah jam masuk tercatat terlambat.</p></header>
@@ -118,82 +145,137 @@
 							</label>
 						</div>
 					</section>
-				</div>
-			{/if}
-		</Loaded>
-	</form>
+				{/if}
+			</Loaded>
+		</form>
 
-	<div class="card sections lower">
 		<section>
-			<header><h2>Jenis izin</h2><p>Pilihan saat karyawan mengajukan izin. Jenis yang diarsipkan tidak bisa dipilih lagi.</p></header>
-			<div>
+			<header><h2>Jenis izin</h2><p>Pilihan saat karyawan mengajukan izin. Jenis yang dinonaktifkan tidak bisa dipilih lagi.</p></header>
+			<div class="content">
 				{#if typeAct.error}<div class="notice error" role="alert">{typeAct.error}</div>{/if}
 				<Loaded resource={types} what="jenis izin">
 					<ul class="rows">
 						{#each types.data ?? [] as t (t.id)}
 							<li class={{ archived: !t.active }}>
 								<strong>{t.name}</strong>
-								<label class="check small">
-									<input type="checkbox" checked={t.cut_annual_leave} disabled={typeAct.busy} onchange={(e) => updateType(t, { cut_annual_leave: e.currentTarget.checked })} />
-									Memotong jatah cuti
-								</label>
-								<button class="link" type="button" disabled={typeAct.busy} onclick={() => updateType(t, { active: !t.active })}>
-									{t.active ? 'Arsipkan' : 'Aktifkan'}
+								<button
+									type="button"
+									class="cut-btn"
+									disabled={typeAct.busy}
+									title="Klik untuk ubah potong jatah cuti"
+									onclick={() => updateType(t, { cut_annual_leave: !t.cut_annual_leave })}
+								>
+									{t.cut_annual_leave ? 'memotong jatah cuti' : 'tidak memotong jatah cuti'}
+								</button>
+								<button
+									type="button"
+									role="switch"
+									class={["switch", { on: t.active }]}
+									aria-checked={t.active}
+									aria-label="{t.active ? 'Nonaktifkan' : 'Aktifkan'} {t.name}"
+									disabled={typeAct.busy}
+									onclick={() => updateType(t, { active: !t.active })}
+								>
+									<span class="knob"></span>
 								</button>
 							</li>
 						{/each}
 					</ul>
 				</Loaded>
-				<form class="inline" onsubmit={addType}>
-					<label class="field grow"><span class="sr-only">Nama jenis izin baru</span><input placeholder="Nama jenis izin baru" bind:value={newType} required maxlength="200" /></label>
-					<label class="check small"><input type="checkbox" bind:checked={newCut} />Memotong jatah cuti</label>
-					<button class="btn sm" type="submit" disabled={typeAct.busy}><Plus size={16} />Tambah jenis izin</button>
-				</form>
+				<button class="link add-link" type="button" onclick={() => (addModalOpen = true)}>
+					<Plus size={14} strokeWidth={2.2} />Tambah jenis izin
+				</button>
 			</div>
 		</section>
 
 		<section>
 			<header><h2>Hari libur</h2><p>Tidak dihitung hari kerja. Lembur di hari libur bisa dimulai tanpa absen.</p></header>
-			<div>
+			<div class="content">
 				{#if dayAct.error}<div class="notice error" role="alert">{dayAct.error}</div>{/if}
-				<label class="field year">
-					Tahun
-					<select value={holidays.filters.year} onchange={(e) => holidays.setFilter('year', e.currentTarget.value)}>
+				<div class="holiday-head">
+					<select
+						class="year-select"
+						aria-label="Filter tahun libur"
+						value={holidays.filters.year}
+						onchange={(e) => holidays.setFilter('year', e.currentTarget.value)}
+					>
 						{#each [Number(thisYear) + 1, Number(thisYear), Number(thisYear) - 1, Number(thisYear) - 2] as y (y)}
-							<option value={String(y)}>{y}</option>
+							<option value={String(y)}>Tahun {y}</option>
 						{/each}
 						<option value="">Semua tahun</option>
 					</select>
-				</label>
-				<div class="table-wrap">
-					<PagedState list={holidays} what="hari libur">
-						{#snippet empty()}
-							<p class="empty">
-								<strong>Belum ada hari libur {holidays.filters.year ? `tahun ${holidays.filters.year}` : ''}.</strong>
-								Tambahkan dari isian di bawah.
-							</p>
-						{/snippet}
-						<ul class="rows">
-							{#each holidays.items as h (h.work_date)}
-								<li class={{ archived: h.work_date < todayISO() }}>
-									<Calendar size={16} />
-									<strong>{dateLong(h.work_date)}</strong>
-									<span class="muted">{h.name}</span>
-									<button class="icon" type="button" aria-label="Hapus {h.name}" disabled={dayAct.busy} onclick={() => removeDay(h)}><X size={16} /></button>
-								</li>
-							{/each}
-						</ul>
-						<Pagination list={holidays} noun="hari libur" />
-					</PagedState>
 				</div>
-				<form class="inline" onsubmit={addDay}>
-					<label class="field"><span class="sr-only">Tanggal libur</span><input type="date" bind:value={newDay} required /></label>
-					<label class="field grow"><span class="sr-only">Nama hari libur</span><input placeholder="Nama hari libur" bind:value={newDayName} required maxlength="200" /></label>
-					<button class="btn sm" type="submit" disabled={dayAct.busy}><Plus size={16} />Tambah hari libur</button>
-				</form>
+				<PagedState list={holidays} what="hari libur">
+					{#snippet empty()}
+						<p class="muted small">Belum ada hari libur {holidays.filters.year ? `tahun ${holidays.filters.year}` : ''}.</p>
+					{/snippet}
+					<ul class="rows">
+						{#each holidays.items as h (h.work_date)}
+							<li class={{ archived: h.work_date < todayISO() }}>
+								<Calendar size={16} strokeWidth={1.75} aria-hidden="true" />
+								<strong>{dateLong(h.work_date)}</strong>
+								<span class="muted">{h.name}</span>
+								<button class="icon-btn" type="button" aria-label="Hapus {h.name}" disabled={dayAct.busy} onclick={() => removeDay(h)}>
+									<X size={14} strokeWidth={1.75} />
+								</button>
+							</li>
+						{/each}
+					</ul>
+					{#if holidays.pages > 1}
+						<div class="hol-pager">
+							<Pagination list={holidays} noun="hari libur" />
+						</div>
+					{/if}
+				</PagedState>
+				<button class="link add-link" type="button" onclick={() => (addModalOpen = true)}>
+					<Plus size={14} strokeWidth={2.2} />Tambah hari libur
+				</button>
 			</div>
 		</section>
 	</div>
+
+	<Dialog bind:open={addModalOpen} width={560} title="Tambah jenis izin & hari libur">
+		<div class="modal-body">
+			<form class="sub-form" onsubmit={addType}>
+				<h3>Jenis izin baru</h3>
+				{#if typeAct.error}<div class="notice error" role="alert">{typeAct.error}</div>{/if}
+				<label class="field">
+					Nama jenis izin
+					<input placeholder="Contoh: Cuti melahirkan / mendampingi" bind:value={newType} required maxlength="200" />
+				</label>
+				<div class="check-row">
+					<label class="check"><input type="checkbox" bind:checked={newCut} />Memotong jatah cuti tahunan</label>
+					<button class="btn sm btn-outline-blue" type="submit" disabled={typeAct.busy}>
+						<Plus size={14} strokeWidth={2} />Tambah jenis izin
+					</button>
+				</div>
+			</form>
+
+			<hr class="divider" />
+
+			<form class="sub-form" onsubmit={addDay}>
+				<h3>Tambah hari libur nasional</h3>
+				{#if dayAct.error}<div class="notice error" role="alert">{dayAct.error}</div>{/if}
+				<div class="holiday-grid">
+					<label class="field">
+						Tanggal libur
+						<input type="date" bind:value={newDay} required />
+					</label>
+					<label class="field">
+						Nama hari libur
+						<input placeholder="Contoh: Hari Suci Nyepi" bind:value={newDayName} required maxlength="200" />
+					</label>
+				</div>
+				<p class="muted small">Hari libur tidak dihitung hari kerja. Lembur di hari libur bisa dimulai tanpa absen masuk.</p>
+				<div class="actions end">
+					<button class="btn" type="button" onclick={() => (addModalOpen = false)}>Tutup</button>
+					<button class="btn primary" type="submit" disabled={dayAct.busy}>
+						{dayAct.busy ? 'Menyimpan…' : 'Simpan hari libur'}
+					</button>
+				</div>
+			</form>
+		</div>
+	</Dialog>
 {/if}
 
 <style>
@@ -202,23 +284,25 @@
 	}
 
 	.sections {
-		padding: 4px 20px;
+		padding: 0 20px;
 	}
 
 	.sections section {
 		display: grid;
-		grid-template-columns: minmax(180px, 0.8fr) minmax(0, 2fr);
-		gap: 24px;
+		grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+		gap: 28px;
 		padding: 18px 0;
-	}
-
-	.sections section + section {
 		border-top: 1px solid var(--line);
 	}
 
-	.year {
-		max-width: 180px;
-		margin-bottom: 10px;
+	.sections form section:first-child {
+		border-top: 0;
+	}
+
+	.sections header {
+		display: grid;
+		align-content: start;
+		gap: 3px;
 	}
 
 	.sections header h2 {
@@ -231,50 +315,127 @@
 		color: var(--muted);
 	}
 
-	.lower {
-		margin-top: 16px;
+	.content {
+		display: grid;
+		gap: 10px;
 	}
 
 	.rows {
 		list-style: none;
 		margin: 0;
-		padding: 6px 14px;
+		padding: 0;
 		display: grid;
-		gap: 4px;
-	}
-
-	.table-wrap {
-		margin-bottom: 10px;
+		gap: 10px;
 	}
 
 	.rows li {
 		display: flex;
 		align-items: center;
-		gap: 12px;
-		min-height: 34px;
+		gap: 10px;
+		min-height: 24px;
+	}
+
+	.rows li > :global(svg) {
+		flex: none;
+		color: var(--label);
 	}
 
 	.rows li strong {
-		flex: 0 1 auto;
-	}
-
-	.rows li .check {
-		margin-left: auto;
+		font-size: 13px;
+		font-weight: 700;
 	}
 
 	.rows li .muted {
 		flex: 1;
+		font-size: 12px;
 	}
 
 	.rows li.archived {
-		opacity: 0.6;
+		opacity: 0.55;
 	}
 
-	.icon {
+	.cut-btn {
+		margin-left: auto;
+		border: 0;
+		background: none;
+		padding: 2px 6px;
+		border-radius: var(--r-sm);
+		font: inherit;
+		font-size: 12px;
+		color: var(--muted);
+		cursor: pointer;
+	}
+
+	.cut-btn:hover {
+		background: var(--mist);
+		color: var(--ink);
+	}
+
+	.switch {
+		position: relative;
+		flex: none;
+		width: 36px;
+		height: 20px;
+		padding: 2px;
+		border: 0;
+		border-radius: 10px;
+		background: var(--line);
+		cursor: pointer;
+		transition: background-color 0.15s ease;
+	}
+
+	.switch.on {
+		background: var(--blue);
+	}
+
+	.switch .knob {
+		display: block;
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		background: var(--white);
+		transform: translateX(0);
+		transition: transform 0.15s ease;
+	}
+
+	.switch.on .knob {
+		transform: translateX(16px);
+	}
+
+	.add-link {
+		justify-self: start;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 12px;
+	}
+
+	.holiday-head {
+		display: flex;
+		align-items: center;
+	}
+
+	.year-select {
+		width: auto;
+		min-height: 30px;
+		padding: 2px 10px;
+		border-width: 1px;
+		border-radius: var(--r-md);
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	.hol-pager {
+		border: 1px solid var(--line);
+		border-radius: var(--r-md);
+		overflow: hidden;
+	}
+
+	.icon-btn {
 		display: grid;
 		place-items: center;
-		width: 28px;
-		height: 28px;
+		width: 26px;
+		height: 26px;
 		margin-left: auto;
 		border: 0;
 		border-radius: var(--r-sm);
@@ -283,34 +444,62 @@
 		cursor: pointer;
 	}
 
-	.icon:hover {
+	.icon-btn:hover {
 		background: var(--error-soft);
 		color: var(--error);
 	}
 
-	.inline {
+	.modal-body {
+		display: grid;
+		gap: 18px;
+	}
+
+	.sub-form {
+		display: grid;
+		gap: 12px;
+	}
+
+	.sub-form h3 {
+		font-size: 14px;
+		font-weight: 800;
+	}
+
+	.check-row {
 		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
 		align-items: center;
-		margin-top: 8px;
+		justify-content: space-between;
+		gap: 12px;
+		flex-wrap: wrap;
 	}
 
-	.inline .grow {
-		flex: 1;
-		min-width: 180px;
+	.btn-outline-blue {
+		border-color: var(--blue);
+		color: var(--blue);
 	}
 
-	.inline input {
-		min-height: 34px;
+	.btn-outline-blue:hover {
+		background: var(--blue-soft);
 	}
 
-	.small {
-		font-size: 12px;
+	.divider {
+		border: 0;
+		border-top: 1px solid var(--line);
+		margin: 0;
+	}
+
+	.holiday-grid {
+		display: grid;
+		grid-template-columns: 180px minmax(0, 1fr);
+		gap: 12px;
+	}
+
+	.end {
+		justify-content: flex-end;
 	}
 
 	@media (max-width: 800px) {
-		.sections section {
+		.sections section,
+		.holiday-grid {
 			grid-template-columns: 1fr;
 			gap: 10px;
 		}

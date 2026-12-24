@@ -3,7 +3,7 @@
 	import type { Page } from '#lib/paged.svelte.js';
 	import type { TeamMember } from '#lib/types.js';
 	import Avatar from '#lib/components/Avatar.svelte';
-	import { Search, X } from '@lucide/svelte';
+	import { Check, Search, X } from '@lucide/svelte';
 
 	// Picks direct reports for overtime. Search runs on the server; the list loads
 	// 20 at a time and adds the next 20 when it scrolls near the end. Picks are
@@ -87,9 +87,9 @@
 
 <div class="picker">
 	<div class="head">
-		<span class="label" id="member-label">Anggota tim</span>
+		<span class="label" id="member-label">Untuk anggota tim</span>
 		{#if picked.size}
-			<button class="link" type="button" onclick={() => (picked = new Map())}>Kosongkan ({picked.size})</button>
+			<button class="link small-link" type="button" onclick={() => (picked = new Map())}>Kosongkan ({picked.size})</button>
 		{/if}
 	</div>
 
@@ -98,7 +98,7 @@
 			{#each [...picked] as [id, name] (id)}
 				<li>
 					{name}
-					<button type="button" aria-label="Hapus {name}" onclick={() => toggle(id, name)}><X size={12} /></button>
+					<button type="button" aria-label="Hapus {name}" onclick={() => toggle(id, name)}><X size={12} strokeWidth={2} /></button>
 				</li>
 			{/each}
 		</ul>
@@ -106,7 +106,7 @@
 
 	<label class="search">
 		<span class="sr-only">Cari anggota tim</span>
-		<Search size={16} aria-hidden="true" />
+		<Search size={16} strokeWidth={1.75} aria-hidden="true" />
 		<input type="search" bind:value={typed} oninput={onInput} placeholder="Cari nama atau username" />
 	</label>
 
@@ -115,7 +115,7 @@
 			{#if q}{total.toLocaleString('id-ID')} cocok dengan “{q}”{:else}{total.toLocaleString('id-ID')} anggota tim{/if}
 		</span>
 		{#if total > 0 && !allPicked}
-			<button class="link" type="button" disabled={pickingAll} onclick={pickAll}>
+			<button class="link small-link" type="button" disabled={pickingAll} onclick={pickAll}>
 				{pickingAll ? 'Memilih…' : q ? `Pilih semua ${total} hasil` : `Pilih semua ${total}`}
 			</button>
 		{/if}
@@ -123,9 +123,13 @@
 
 	<div class="list" role="group" aria-labelledby="member-label" bind:this={listEl}>
 		{#each items as m (m.id)}
-			<label class="member">
-				<input type="checkbox" checked={picked.has(m.id)} onchange={() => toggle(m.id, m.name)} />
-				<Avatar name={m.name} size={26} />
+			{const isPicked = $derived(picked.has(m.id))}
+			<label class={["member", { picked: isPicked }]}>
+				<input class="sr-only" type="checkbox" checked={isPicked} onchange={() => toggle(m.id, m.name)} />
+				<span class={["check-box", { on: isPicked }]} aria-hidden="true">
+					{#if isPicked}<Check size={12} strokeWidth={2.5} />{/if}
+				</span>
+				<Avatar name={m.name} size={28} />
 				<span class="who">
 					<strong>{m.name}</strong>
 					<span>{m.username}{m.absence ? `, ${m.absence} hari ini` : ''}</span>
@@ -161,8 +165,13 @@
 	}
 
 	.label {
-		font-size: 13px;
-		font-weight: 600;
+		font-size: 12px;
+		font-weight: 700;
+		color: var(--label);
+	}
+
+	.small-link {
+		font-size: 12px;
 	}
 
 	.chips {
@@ -180,7 +189,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 2px 4px 2px 10px;
+		padding: 3px 6px 3px 10px;
 		border-radius: var(--r-sm);
 		background: var(--blue-soft);
 		color: var(--blue-ink);
@@ -191,8 +200,8 @@
 	.chips button {
 		display: grid;
 		place-items: center;
-		width: 20px;
-		height: 20px;
+		width: 18px;
+		height: 18px;
 		border: 0;
 		border-radius: 4px;
 		background: none;
@@ -213,22 +222,26 @@
 
 	.search :global(svg) {
 		position: absolute;
-		left: 12px;
+		left: 10px;
 		pointer-events: none;
 	}
 
 	.search input {
-		padding-left: 36px;
+		min-height: 36px;
+		padding: 6px 10px 6px 34px;
+		border-width: 1px;
+		border-radius: var(--r-md);
+		font-size: 13px;
+		font-weight: 400;
 	}
 
 	.list {
 		display: grid;
-		gap: 4px;
-		max-height: 280px;
+		max-height: 264px;
 		overflow-y: auto;
-		padding: 4px;
 		border: 1px solid var(--line);
-		border-radius: var(--r);
+		border-radius: var(--r-md);
+		background: var(--white);
 		overscroll-behavior: contain;
 	}
 
@@ -236,17 +249,43 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		padding: 6px 8px;
-		border-radius: var(--r-sm);
+		padding: 8px 10px;
+		border-bottom: 1px solid var(--line);
 		cursor: pointer;
+	}
+
+	.member:last-of-type {
+		border-bottom: 0;
 	}
 
 	.member:hover {
 		background: var(--mist);
 	}
 
-	.member:has(input:checked) {
-		background: var(--blue-soft);
+	.member.picked {
+		background: #f5f8ff;
+	}
+
+	.check-box {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
+		border: 1.5px solid var(--line);
+		border-radius: 5px;
+		background: var(--white);
+		color: var(--white);
+	}
+
+	.check-box.on {
+		background: var(--blue);
+		border-color: var(--blue);
+	}
+
+	.member:focus-within .check-box {
+		outline: 2px solid var(--blue);
+		outline-offset: 2px;
 	}
 
 	.who {

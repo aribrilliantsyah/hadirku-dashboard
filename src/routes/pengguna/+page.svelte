@@ -13,7 +13,7 @@
 	import Pagination from '#lib/components/Pagination.svelte';
 	import PagedState from '#lib/components/PagedState.svelte';
 	import PersonSelect from '#lib/components/PersonSelect.svelte';
-	import { Network } from '@lucide/svelte';
+	import { Network, ChevronRight, Smartphone } from '@lucide/svelte';
 
 	const list = new PagedList<UserListItem>('/users', { active: 'true', role: '', supervisor_id: '', sort: 'name' });
 	list.track();
@@ -117,9 +117,16 @@
 	}
 
 	const act = new Action();
-	async function resetDevice(u: UserListItem) {
-		if (!confirm(`Reset perangkat ${u.name}? Sesi aktifnya berakhir dan ponsel berikutnya yang dipakai masuk akan terdaftar.`)) return;
-		if (await act.run(() => api('DELETE', `/users/${u.id}/device`), `Perangkat ${u.name} direset.`)) list.reload();
+	let resetUser = $state<UserListItem | null>(null);
+	let resetOpen = $state(false);
+	async function confirmResetDevice() {
+		if (!resetUser) return;
+		const u = resetUser;
+		if (await act.run(() => api('DELETE', `/users/${u.id}/device`), `Perangkat ${u.name} direset.`)) {
+			resetOpen = false;
+			resetUser = null;
+			list.reload();
+		}
 	}
 
 	let pwUser = $state<UserListItem | null>(null);
@@ -139,6 +146,11 @@
 {#snippet branch(u: HierarchyNode, depth: number)}
 	<li style:--depth={depth}>
 		<button class="node" type="button" disabled={load.busy} onclick={() => openById(u.id)}>
+			{#if depth === 0}
+				<Network size={14} strokeWidth={1.75} class="node-icon" aria-hidden="true" />
+			{:else}
+				<ChevronRight size={14} strokeWidth={1.75} class="node-icon" aria-hidden="true" />
+			{/if}
 			<Avatar name={u.name} dark={depth === 0} size={24} />
 			<strong>{u.name}</strong>
 			<span>{roleLabel[u.role]}</span>
@@ -159,73 +171,77 @@
 				{#if tree.data}{tree.data.active.toLocaleString('id-ID')} akun aktif, {(tree.data.active - tree.data.withoutBoss).toLocaleString('id-ID')} punya atasan langsung.{:else}Akun, peran, dan atasan langsung.{/if}
 			</p>
 		</div>
-		<button class="btn primary" type="button" onclick={() => open()}>Tambah pengguna</button>
+		<div class="head-controls">
+			<SearchBox {list} compact label="Cari pengguna" placeholder="Cari nama, username, email, atau kode" />
+			<button class="btn primary" type="button" onclick={() => open()}>Tambah pengguna</button>
+		</div>
 	</div>
 
 	{#if act.error}<div class="notice error" role="alert">{act.error}</div>{/if}
 	{#if load.error}<div class="notice error" role="alert">{load.error}</div>{/if}
 	{#if act.done}<div class="notice info" role="status">{act.done}</div>{/if}
 
-		<div class="split">
-			<section class="card tree" aria-labelledby="tree-title">
-				<div class="card-head">
-					<h2 id="tree-title"><Network size={16} /> Struktur atasan</h2>
-					<span class="muted small">urutan persetujuan</span>
-				</div>
-				<Loaded resource={tree} what="struktur atasan">
-					{#if roots.length}
-						<ul class="tree-list">
-							{#each roots as r (r.id)}{@render branch(r, 0)}{/each}
-						</ul>
-					{:else}
-						<p class="muted small">Belum ada atasan. Pilih atasan langsung saat mengubah pengguna.</p>
-					{/if}
-					<p class="muted small foot">
-						{unassigned.toLocaleString('id-ID')} akun aktif lain tanpa atasan langsung; pengajuan mereka langsung ke HRD.
-						<button class="link" type="button" onclick={() => list.setFilter('supervisor_id', '0')}>Tampilkan semua tanpa atasan</button>
-					</p>
-				</Loaded>
-			</section>
+	<div class="split">
+		<section class="card tree" aria-labelledby="tree-title">
+			<div class="card-head">
+				<h2 id="tree-title">Struktur atasan</h2>
+				<span class="muted small">urutan persetujuan</span>
+			</div>
+			<Loaded resource={tree} what="struktur atasan">
+				{#if roots.length}
+					<ul class="tree-list">
+						{#each roots as r (r.id)}{@render branch(r, 0)}{/each}
+					</ul>
+				{:else}
+					<p class="muted small">Belum ada atasan. Pilih atasan langsung saat mengubah pengguna.</p>
+				{/if}
+				<hr class="divider" />
+				<p class="muted small">
+					Karyawan tanpa atasan langsung mengajukan ke HRD ({unassigned.toLocaleString('id-ID')} akun).
+					<button class="link inline-link" type="button" onclick={() => list.setFilter('supervisor_id', '0')}>Tampilkan tanpa atasan</button>
+				</p>
+			</Loaded>
+		</section>
 
-			<div>
-				<div class="toolbar">
-					<SearchBox {list} label="Cari pengguna" placeholder="Cari nama, username, email, atau kode" />
-					<label class="filter">
-						<span>Peran</span>
-						<select value={list.filters.role} onchange={(e) => list.setFilter('role', e.currentTarget.value)}>
-							<option value="">Semua</option>
-							{#each ['karyawan', 'hrd', 'admin'] as r (r)}<option value={r}>{roleLabel[r]}</option>{/each}
-						</select>
-					</label>
-					<label class="filter">
-						<span>Status</span>
-						<select value={list.filters.active} onchange={(e) => list.setFilter('active', e.currentTarget.value)}>
-							<option value="true">Aktif</option>
-							<option value="false">Nonaktif</option>
-							<option value="">Semua</option>
-						</select>
-					</label>
-					<label class="filter">
-						<span>Atasan</span>
-						<select value={list.filters.supervisor_id === '0' ? '0' : ''} onchange={(e) => list.setFilter('supervisor_id', e.currentTarget.value)}>
-							<option value="">Semua</option>
-							<option value="0">Tanpa atasan</option>
-						</select>
-					</label>
-					<label class="filter">
-						<span>Urutkan</span>
-						<select value={list.filters.sort} onchange={(e) => list.setFilter('sort', e.currentTarget.value)}>
-							<option value="name">Nama</option>
-							<option value="newest">Terbaru dibuat</option>
-							<option value="id">Terlama dibuat</option>
-						</select>
-					</label>
-				</div>
-				<div class="table-wrap">
-					<PagedState {list} what="pengguna">
-						{#snippet empty()}
-							<p class="empty"><strong>Belum ada akun aktif.</strong> Tambahkan pengguna untuk mulai.</p>
-						{/snippet}
+		<div class="right-col">
+			<div class="toolbar compact-toolbar">
+				<label class="filter">
+					<span>Peran</span>
+					<select value={list.filters.role} onchange={(e) => list.setFilter('role', e.currentTarget.value)}>
+						<option value="">Semua</option>
+						{#each ['karyawan', 'hrd', 'admin'] as r (r)}<option value={r}>{roleLabel[r]}</option>{/each}
+					</select>
+				</label>
+				<label class="filter">
+					<span>Status</span>
+					<select value={list.filters.active} onchange={(e) => list.setFilter('active', e.currentTarget.value)}>
+						<option value="true">Aktif</option>
+						<option value="false">Nonaktif</option>
+						<option value="">Semua</option>
+					</select>
+				</label>
+				<label class="filter">
+					<span>Atasan</span>
+					<select value={list.filters.supervisor_id === '0' ? '0' : ''} onchange={(e) => list.setFilter('supervisor_id', e.currentTarget.value)}>
+						<option value="">Semua</option>
+						<option value="0">Tanpa atasan</option>
+					</select>
+				</label>
+				<label class="filter">
+					<span>Urutkan</span>
+					<select value={list.filters.sort} onchange={(e) => list.setFilter('sort', e.currentTarget.value)}>
+						<option value="name">Nama</option>
+						<option value="newest">Terbaru dibuat</option>
+						<option value="id">Terlama dibuat</option>
+					</select>
+				</label>
+			</div>
+
+			<div class="table-wrap">
+				<PagedState {list} what="pengguna">
+					{#snippet empty()}
+						<p class="empty"><strong>Belum ada akun aktif.</strong> Tambahkan pengguna untuk mulai.</p>
+					{/snippet}
 					<table>
 						<thead>
 							<tr><th>Pengguna</th><th>Peran</th><th>Atasan langsung</th><th>WFH</th><th>Perangkat</th><th><span class="sr-only">Aksi</span></th></tr>
@@ -240,16 +256,18 @@
 										</div>
 									</td>
 									<td>{roleLabel[u.role]}</td>
-									<td>
+									<td class={{ muted: !u.supervisor_name }}>
 										{u.supervisor_name ?? 'Tidak ada'}
 										{#if u.reports}<span class="muted small block">memimpin {u.reports} orang</span>{/if}
 									</td>
 									<td>{u.can_wfh ? 'Ya' : 'Tidak'}</td>
-									<td>{u.device_required ? (u.device_bound ? 'Terikat ke ponsel' : 'Wajib, belum terikat') : 'Bebas'}</td>
+									<td>{u.device_required ? (u.device_bound ? 'Terdaftar' : 'Belum ada') : 'Bebas'}</td>
 									<td class="row-act">
 										<button class="link" type="button" onclick={() => open(u)}>Ubah</button>
 										{#if u.device_bound}
-											<button class="link" type="button" disabled={act.busy} onclick={() => resetDevice(u)}>Reset perangkat</button>
+											<button class="link" type="button" disabled={act.busy} onclick={() => ((resetUser = u), (resetOpen = true))}>
+												Reset perangkat
+											</button>
 										{/if}
 										<button class="link" type="button" onclick={() => ((pwUser = u), (pwOpen = true), (pw.error = null))}>Atur sandi</button>
 									</td>
@@ -258,13 +276,13 @@
 						</tbody>
 					</table>
 					<Pagination {list} noun="pengguna" />
-					</PagedState>
-				</div>
-				<p class="muted small foot">Seseorang tidak bisa menjadi atasan dari atasannya sendiri.</p>
+				</PagedState>
 			</div>
+			<p class="muted small foot">Seseorang tidak bisa menjadi atasan dari atasannya sendiri.</p>
 		</div>
+	</div>
 
-	<Dialog bind:open={formOpen} title={editing ? `Ubah ${editing.name}` : 'Tambah pengguna'}>
+	<Dialog bind:open={formOpen} width={620} title={editing ? `Ubah ${editing.name}` : 'Tambah pengguna baru'}>
 		<form class="stack" onsubmit={submit}>
 			{#if save.error}<div class="notice error" role="alert">{save.error}</div>{/if}
 			<div class="grid-2">
@@ -273,9 +291,8 @@
 				{#if !editing}
 					<label class="field">Username<input bind:value={form.username} required maxlength="128" autocomplete="off" /></label>
 					<label class="field">
-						Sandi awal
+						Sandi awal (12–72 karakter)
 						<input type="password" bind:value={form.password} required minlength="12" maxlength="72" autocomplete="new-password" />
-						<span class="hint">12 sampai 72 karakter.</span>
 					</label>
 				{/if}
 				<label class="field">
@@ -285,10 +302,11 @@
 					</select>
 				</label>
 				<div class="field">
-					<label for="supervisor">Atasan langsung</label>
+					<label for="supervisor">Atasan langsung (cari nama)</label>
 					<PersonSelect id="supervisor" bind:value={form.supervisor_id} bind:name={form.supervisor_name} {blocked} />
-					<span class="hint">Ketik untuk mencari. Menentukan siapa yang menyetujui izin dan mengajukan lembur.</span>
 				</div>
+			</div>
+			<div class="grid-3">
 				<label class="field">Kode karyawan<input bind:value={form.user_code} maxlength="64" /></label>
 				<label class="field">Mulai kerja<input type="date" bind:value={form.started_work_at} /></label>
 				<label class="field">Telepon<input type="tel" bind:value={form.phone} maxlength="64" /></label>
@@ -298,17 +316,23 @@
 				<label class="check"><input type="checkbox" bind:checked={form.device_required} />Wajib ponsel terdaftar</label>
 				{#if editing}<label class="check"><input type="checkbox" bind:checked={form.active} />Akun aktif</label>{/if}
 			</div>
-			{#if editing}<p class="muted small">Menyimpan perubahan mengakhiri sesi pengguna ini.</p>{/if}
+			<p class="muted small">
+				Atasan yang membentuk siklus otomatis tidak ditawarkan.{editing ? ' Menyimpan perubahan mengakhiri sesi pengguna ini.' : ''}
+			</p>
 			<div class="actions end">
 				<button class="btn" type="button" onclick={() => (formOpen = false)}>Batal</button>
-				<button class="btn primary" type="submit" disabled={save.busy}>{save.busy ? 'Menyimpan…' : editing ? 'Simpan perubahan' : 'Tambah pengguna'}</button>
+				<button class="btn primary" type="submit" disabled={save.busy}>
+					{save.busy ? 'Menyimpan…' : editing ? 'Simpan perubahan' : 'Tambah pengguna'}
+				</button>
 			</div>
 		</form>
 	</Dialog>
 
-	<Dialog bind:open={pwOpen} title="Atur ulang sandi">
+	<Dialog bind:open={pwOpen} width={440} title="Atur ulang sandi">
 		<form class="stack" onsubmit={setPassword}>
-			<p class="muted">Sandi baru untuk {pwUser?.name}. Sampaikan langsung ke pemilik akun.</p>
+			<p class="muted subtitle">
+				Sandi baru untuk {pwUser?.name}. Sampaikan langsung ke pemilik akun. Sesi aktifnya akan berakhir otomatis.
+			</p>
 			{#if pw.error}<div class="notice error" role="alert">{pw.error}</div>{/if}
 			<label class="field">
 				Sandi baru
@@ -320,6 +344,26 @@
 				<button class="btn primary" type="submit" disabled={pw.busy}>{pw.busy ? 'Menyimpan…' : 'Atur sandi'}</button>
 			</div>
 		</form>
+	</Dialog>
+
+	<Dialog bind:open={resetOpen} width={450} title="Reset perangkat terdaftar?">
+		{#if resetUser}
+			<div class="stack">
+				<div class="warn-banner">
+					<Smartphone size={18} strokeWidth={1.75} aria-hidden="true" />
+					<span>Perangkat terdaftar milik {resetUser.name} ({resetUser.username}) akan dilepas dari akun ini.</span>
+				</div>
+				<p class="reset-copy">
+					Sesi aktif di ponsel lama akan segera berakhir. Ponsel berikutnya yang digunakan masuk oleh {resetUser.name} akan otomatis terdaftar sebagai perangkat utamanya.
+				</p>
+				<div class="actions end">
+					<button class="btn" type="button" onclick={() => (resetOpen = false)}>Batal</button>
+					<button class="btn danger-solid" type="button" disabled={act.busy} onclick={confirmResetDevice}>
+						{act.busy ? 'Mereset…' : 'Ya, reset perangkat'}
+					</button>
+				</div>
+			</div>
+		{/if}
 	</Dialog>
 {/if}
 
@@ -334,15 +378,18 @@
 
 	.split {
 		display: grid;
-		grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+		grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
 		gap: 16px;
 		align-items: start;
 	}
 
-	.tree h2 {
-		display: flex;
-		align-items: center;
-		gap: 6px;
+	.tree {
+		display: grid;
+		gap: 10px;
+	}
+
+	.tree .card-head {
+		margin-bottom: 0;
 	}
 
 	.tree-list {
@@ -351,15 +398,17 @@
 		padding: 0;
 		max-height: 520px;
 		overflow-y: auto;
+		display: grid;
+		gap: 4px;
 	}
 
 	.node {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 6px;
 		width: 100%;
-		min-height: 32px;
-		padding: 2px 6px 2px calc(6px + var(--depth) * 18px);
+		min-height: 28px;
+		padding: 2px 6px 2px calc(2px + var(--depth) * 20px);
 		border: 0;
 		border-radius: var(--r-sm);
 		background: none;
@@ -374,9 +423,33 @@
 		background: var(--mist);
 	}
 
+	.node :global(.node-icon) {
+		flex: none;
+		color: var(--muted);
+	}
+
 	.node span {
 		color: var(--muted);
+		font-size: 11px;
+		font-weight: 500;
+	}
+
+	.divider {
+		border: 0;
+		border-top: 1px solid var(--line);
+		margin: 0;
+	}
+
+	.inline-link {
 		font-size: 12px;
+	}
+
+	.right-col {
+		min-width: 0;
+	}
+
+	.compact-toolbar {
+		margin-bottom: 10px;
 	}
 
 	.foot {
@@ -392,6 +465,10 @@
 		text-align: right;
 	}
 
+	.row-act .link {
+		font-size: 12px;
+	}
+
 	.row-act .link + .link {
 		margin-left: 12px;
 	}
@@ -399,14 +476,42 @@
 	.checks {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 16px;
+		gap: 20px;
+		padding: 4px 0;
+	}
+
+	.subtitle {
+		font-size: 13px;
+	}
+
+	.warn-banner {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 10px 12px;
+		border-radius: var(--r);
+		background: var(--late-soft);
+		color: var(--late);
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	.warn-banner :global(svg) {
+		flex: none;
+		margin-top: 1px;
+	}
+
+	.reset-copy {
+		font-size: 13px;
+		color: var(--label);
+		line-height: 1.5;
 	}
 
 	.end {
 		justify-content: flex-end;
 	}
 
-	@media (max-width: 1100px) {
+	@media (max-width: 1120px) {
 		.split {
 			grid-template-columns: minmax(0, 1fr);
 		}

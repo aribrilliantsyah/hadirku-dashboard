@@ -3,7 +3,7 @@
 	import { roleLabel } from '#lib/format.js';
 	import type { Page } from '#lib/paged.svelte.js';
 	import type { UserListItem } from '#lib/types.js';
-	import { ChevronDown, X } from '@lucide/svelte';
+	import { Search, X } from '@lucide/svelte';
 
 	// Searchable supervisor picker for many accounts: the server searches active
 	// accounts 20 at a time and loads more as the list scrolls. `blocked` holds the
@@ -112,9 +112,9 @@
 			onkeydown={onKey}
 		/>
 		{#if value !== null}
-			<button type="button" class="icon" aria-label="Hapus atasan" onclick={() => choose(null)}><X size={14} /></button>
+			<button type="button" class="icon" aria-label="Hapus atasan" onclick={() => choose(null)}><X size={14} strokeWidth={1.75} /></button>
 		{:else}
-			<span class="icon" aria-hidden="true"><ChevronDown size={14} /></span>
+			<span class="icon" aria-hidden="true"><Search size={14} strokeWidth={1.75} /></span>
 		{/if}
 	</div>
 	{#if open}

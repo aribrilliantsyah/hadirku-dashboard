@@ -4,7 +4,7 @@
 	import { session } from '#lib/session.svelte.js';
 	import { Resource, Action } from '#lib/resource.svelte.js';
 	import { PagedList } from '#lib/paged.svelte.js';
-	import { dateShort, dateLong, todayISO, duration, minutesBetween, time } from '#lib/format.js';
+	import { dateShort, dateLong, todayISO, duration, minutesBetween, time, initials } from '#lib/format.js';
 	import type { NamedSubmission, AbsenceType } from '#lib/types.js';
 	import StatusChip from '#lib/components/StatusChip.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
@@ -22,6 +22,40 @@
 	});
 
 	const label = (s: NamedSubmission) => (s.kind === 'overtime' ? 'Lembur' : (s.absence_type_name ?? 'Izin'));
+	const stageTone = (status: NamedSubmission['status']) =>
+		status === 'approved' ? 'done' : status === 'pending' ? 'wait' : status === 'rejected' ? 'bad' : 'off';
+	let stageLabel = $derived(
+		session.topManager
+			? `${initials(session.me?.name ?? 'HR')} HRD`
+			: session.me?.supervisor_name
+				? `${initials(session.me.supervisor_name)} · HRD`
+				: 'HRD'
+	);
+
+	// Quick filter pill active state matching D9 design.
+	let quickTab = $derived(
+		list.filters.status === 'pending' && !list.filters.kind
+			? 'pending'
+			: list.filters.kind === 'absence' && !list.filters.status
+				? 'absence'
+				: list.filters.kind === 'overtime' && !list.filters.status
+					? 'overtime'
+					: !list.filters.kind && !list.filters.status
+						? 'all'
+						: ''
+	);
+	function setQuick(tab: 'all' | 'absence' | 'overtime' | 'pending') {
+		if (tab === 'all') {
+			list.setFilter('kind', '');
+			list.setFilter('status', '');
+		} else if (tab === 'pending') {
+			list.setFilter('kind', '');
+			list.setFilter('status', 'pending');
+		} else {
+			list.setFilter('kind', tab);
+			list.setFilter('status', '');
+		}
+	}
 
 	// Overtime is filed by the direct supervisor unless you lead a team or have no supervisor.
 	let ownOvertime = $derived(!session.me?.supervisor_id || session.leads);
@@ -101,48 +135,51 @@
 			Izin diajukan sendiri. Lembur diajukan atasan langsung{ownOvertime ? ', atau sendiri karena Anda tidak punya atasan atau memimpin tim' : ''}.
 		</p>
 	</div>
-	<button class="btn primary" type="button" onclick={() => (formOpen = true)}>Ajukan izin</button>
+	<div class="head-controls">
+		<SearchBox {list} compact label="Cari pengajuan" placeholder="Cari alasan atau jenis izin" />
+		<button class="btn primary" type="button" onclick={() => (formOpen = true)}>Ajukan izin</button>
+	</div>
 </div>
 
 {#if act.error}<div class="notice error" role="alert">{act.error}</div>{/if}
 {#if act.done || submit.done}<div class="notice info" role="status">{act.done ?? submit.done}</div>{/if}
 
-<div class="toolbar">
-	<SearchBox {list} label="Cari pengajuan" placeholder="Cari alasan atau jenis izin" />
-	<label class="filter">
-		<span>Jenis</span>
-		<select value={list.filters.kind} onchange={(e) => list.setFilter('kind', e.currentTarget.value)}>
-			<option value="">Semua</option>
-			<option value="absence">Izin</option>
-			<option value="overtime">Lembur</option>
-		</select>
-	</label>
-	<label class="filter">
-		<span>Status</span>
-		<select value={list.filters.status} onchange={(e) => list.setFilter('status', e.currentTarget.value)}>
-			<option value="">Semua</option>
-			<option value="pending">Menunggu</option>
-			<option value="approved">Disetujui</option>
-			<option value="rejected">Ditolak</option>
-			<option value="cancelled">Dibatalkan</option>
-		</select>
-	</label>
-	<label class="filter">
-		<span>Dari tanggal</span>
-		<input type="date" value={list.filters.from} onchange={(e) => list.setFilter('from', e.currentTarget.value)} />
-	</label>
-	<label class="filter">
-		<span>Sampai tanggal</span>
-		<input type="date" value={list.filters.to} onchange={(e) => list.setFilter('to', e.currentTarget.value)} />
-	</label>
-	<label class="filter">
-		<span>Urutkan</span>
-		<select value={list.filters.sort} onchange={(e) => list.setFilter('sort', e.currentTarget.value)}>
-			<option value="newest">Diajukan terbaru</option>
-			<option value="oldest">Diajukan terlama</option>
-			<option value="work_date">Tanggal terbaru</option>
-		</select>
-	</label>
+<div class="filter-bar">
+	<div class="pills" role="group" aria-label="Saring cepat">
+		<button type="button" aria-pressed={quickTab === 'all'} onclick={() => setQuick('all')}>Semua</button>
+		<button type="button" aria-pressed={quickTab === 'absence'} onclick={() => setQuick('absence')}>Izin</button>
+		<button type="button" aria-pressed={quickTab === 'overtime'} onclick={() => setQuick('overtime')}>Lembur</button>
+		<button type="button" aria-pressed={quickTab === 'pending'} onclick={() => setQuick('pending')}>Menunggu</button>
+	</div>
+
+	<div class="toolbar compact-filters">
+		<label class="filter">
+			<span>Status</span>
+			<select value={list.filters.status} onchange={(e) => list.setFilter('status', e.currentTarget.value)}>
+				<option value="">Semua</option>
+				<option value="pending">Menunggu</option>
+				<option value="approved">Disetujui</option>
+				<option value="rejected">Ditolak</option>
+				<option value="cancelled">Dibatalkan</option>
+			</select>
+		</label>
+		<label class="filter">
+			<span>Dari</span>
+			<input type="date" value={list.filters.from} onchange={(e) => list.setFilter('from', e.currentTarget.value)} />
+		</label>
+		<label class="filter">
+			<span>Sampai</span>
+			<input type="date" value={list.filters.to} onchange={(e) => list.setFilter('to', e.currentTarget.value)} />
+		</label>
+		<label class="filter">
+			<span>Urutkan</span>
+			<select value={list.filters.sort} onchange={(e) => list.setFilter('sort', e.currentTarget.value)}>
+				<option value="newest">Diajukan terbaru</option>
+				<option value="oldest">Diajukan terlama</option>
+				<option value="work_date">Tanggal terbaru</option>
+			</select>
+		</label>
+	</div>
 </div>
 
 <div class="table-wrap">
@@ -155,7 +192,7 @@
 		{/snippet}
 			<table>
 				<thead>
-					<tr><th>Jenis</th><th>Tanggal</th><th>Diajukan oleh</th><th>Alasan</th><th>Status</th><th><span class="sr-only">Aksi</span></th></tr>
+					<tr><th>Jenis</th><th>Tanggal</th><th>Diajukan oleh</th><th>Tahap persetujuan</th><th>Status</th><th><span class="sr-only">Aksi</span></th></tr>
 				</thead>
 				<tbody>
 					{#each list.items as s (s.id)}
@@ -163,7 +200,11 @@
 							<td>{label(s)}</td>
 							<td>{dateShort(s.work_date)}</td>
 							<td>{s.submitted_by === s.user_id ? 'Sendiri' : s.submitted_by_name}</td>
-							<td class="reason">{s.reason}</td>
+							<td>
+								<span class="stage-chips">
+									<span class="stage-pill {stageTone(s.status)}">{stageLabel}</span>
+								</span>
+							</td>
 							<td><StatusChip status={s.status} /></td>
 							<td class="row-act">
 								{#if s.kind === 'overtime' && s.status === "approved" && s.work_date === todayISO() && !s.overtime_start}
@@ -184,10 +225,10 @@
 	</PagedState>
 </div>
 
-<Dialog bind:open={formOpen} title={kind === 'overtime' ? 'Ajukan lembur' : 'Ajukan izin'}>
+<Dialog bind:open={formOpen} width={540} title={ownOvertime ? 'Ajukan izin / lembur' : 'Ajukan izin'}>
 	<form class="stack" onsubmit={send}>
 		{#if ownOvertime}
-			<div class="pills" role="radiogroup" aria-label="Jenis pengajuan">
+			<div class="pills modal-pills" role="radiogroup" aria-label="Jenis pengajuan">
 				<button type="button" aria-pressed={kind === 'absence'} onclick={() => (kind = 'absence')}>Izin</button>
 				<button type="button" aria-pressed={kind === 'overtime'} onclick={() => (kind = 'overtime')}>Lembur</button>
 			</div>
@@ -217,11 +258,14 @@
 		{#if kind === 'absence'}
 			<label class="field">
 				Lampiran (opsional)
-				<input type="file" accept="image/jpeg,image/png,application/pdf" onchange={(e) => (file = e.currentTarget.files?.[0] ?? null)} />
-				<span class="hint">Surat dokter atau bukti lain. JPEG, PNG, atau PDF, maksimal 8 MB.</span>
+				<span class="upload-box">
+					<Paperclip size={16} strokeWidth={1.75} aria-hidden="true" />
+					<span>{file ? file.name : 'Pilih file — JPEG, PNG, atau PDF, maksimal 8 MB'}</span>
+					<input type="file" accept="image/jpeg,image/png,application/pdf" onchange={(e) => (file = e.currentTarget.files?.[0] ?? null)} />
+				</span>
 			</label>
 		{/if}
-		<p class="muted small">{leaveHint} {flowHint}</p>
+		<div class="info-box">{leaveHint ? `${leaveHint} ` : ''}{flowHint}</div>
 		<div class="actions end">
 			<button class="btn" type="button" onclick={() => (formOpen = false)}>Batal</button>
 			<button class="btn primary" type="submit" disabled={submit.busy}>{submit.busy ? 'Mengirim…' : 'Kirim pengajuan'}</button>
@@ -229,48 +273,69 @@
 	</form>
 </Dialog>
 
-<Dialog bind:open={detailOpen} title="Detail pengajuan">
+<Dialog bind:open={detailOpen} width={520} title="Detail pengajuan">
 	{#if detail}
-		<dl class="facts">
-			<div><dt>Jenis</dt><dd>{label(detail)}</dd></div>
-			<div><dt>Tanggal</dt><dd>{dateLong(detail.work_date)}</dd></div>
-			<div><dt>Status</dt><dd><StatusChip status={detail.status} /></dd></div>
-			{#if detail.cut_leave}<div><dt>Jatah cuti</dt><dd>Memotong 1 hari</dd></div>{/if}
-			{#if detail.overtime_start}
-				<div>
-					<dt>Lembur</dt>
-					<dd>{time(detail.overtime_start)} sampai {time(detail.overtime_end)}{detail.overtime_end ? `, ${duration(minutesBetween(detail.overtime_start, detail.overtime_end))}` : ''}</dd>
-				</div>
-			{/if}
-			<div class="wide"><dt>Alasan</dt><dd>{detail.reason}</dd></div>
-		</dl>
-		{#if detail.attachment}
-			<button class="btn sm" type="button" onclick={() => download(`/uploads/${detail!.attachment}`, 'lampiran')}>
-				<Paperclip size={16} />Unduh lampiran
-			</button>
-		{/if}
-		<h3 class="steps-title">Tahap persetujuan</h3>
-		<ApprovalSteps id={detail.id} submittedBy={detail.submitted_by_name} />
-		{#if detail.status === 'pending'}
-			<div class="actions end">
-				<button class="btn danger" type="button" disabled={act.busy} onclick={() => cancel(detail!)}>Batalkan pengajuan</button>
+		<div class="detail-body">
+			<dl class="facts">
+				<div><dt>Jenis</dt><dd>{label(detail)}</dd></div>
+				<div><dt>Tanggal</dt><dd>{dateLong(detail.work_date)}</dd></div>
+				<div><dt>Status</dt><dd><StatusChip status={detail.status} /></dd></div>
+				{#if detail.cut_leave}<div><dt>Jatah cuti</dt><dd>Memotong 1 hari</dd></div>{/if}
+				{#if detail.overtime_start}
+					<div class="wide">
+						<dt>Lembur</dt>
+						<dd>{time(detail.overtime_start)} sampai {time(detail.overtime_end)}{detail.overtime_end ? `, ${duration(minutesBetween(detail.overtime_start, detail.overtime_end))}` : ''}</dd>
+					</div>
+				{/if}
+			</dl>
+			<div class="alasan-box">
+				<span>Alasan</span>
+				<p>{detail.reason}</p>
 			</div>
-		{/if}
+			{#if detail.attachment}
+				<button class="btn sm attach-btn" type="button" onclick={() => download(`/uploads/${detail!.attachment}`, 'lampiran')}>
+					<Paperclip size={15} strokeWidth={1.75} />Unduh lampiran ({detail.attachment})
+				</button>
+			{/if}
+			<hr class="divider" />
+			<h3 class="steps-title">Tahap persetujuan</h3>
+			<ApprovalSteps id={detail.id} submittedBy={detail.submitted_by_name} />
+			<div class="actions end">
+				<button class="btn" type="button" onclick={() => (detailOpen = false)}>Tutup</button>
+				{#if detail.status === 'pending'}
+					<button class="btn danger-outline" type="button" disabled={act.busy} onclick={() => cancel(detail!)}>Batalkan pengajuan</button>
+				{/if}
+			</div>
+		</div>
 	{/if}
 </Dialog>
 
 <style>
-	.reason {
-		max-width: 280px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: var(--muted);
+	.filter-bar {
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 12px;
+		flex-wrap: wrap;
+		margin-bottom: 12px;
+	}
+
+	.filter-bar .pills,
+	.compact-filters {
+		margin-bottom: 0;
+	}
+
+	.modal-pills {
+		margin-bottom: 0;
 	}
 
 	.row-act {
 		white-space: nowrap;
 		text-align: right;
+	}
+
+	.row-act .link {
+		font-size: 12px;
 	}
 
 	.row-act .link + .link {
@@ -281,15 +346,61 @@
 		margin-bottom: 12px;
 	}
 
+	.upload-box {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 50px;
+		padding: 12px 14px;
+		border: 1.5px solid var(--line);
+		border-radius: var(--r);
+		background: var(--mist);
+		color: var(--label);
+		font-size: 13px;
+		font-weight: 500;
+		cursor: pointer;
+	}
+
+	.upload-box:hover {
+		border-color: #b9c3d3;
+	}
+
+	.upload-box input[type='file'] {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+
+	.info-box {
+		padding: 10px 12px;
+		border-radius: var(--r);
+		background: var(--blue-soft);
+		color: var(--blue-ink);
+		font-size: 12px;
+		font-weight: 500;
+	}
+
 	.end {
 		justify-content: flex-end;
+	}
+
+	.detail-body {
+		display: grid;
+		gap: 14px;
 	}
 
 	.facts {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 10px 16px;
-		margin: 0 0 14px;
+		gap: 12px 16px;
+		margin: 0;
+	}
+
+	.facts > div {
+		display: grid;
+		gap: 3px;
 	}
 
 	.facts .wide {
@@ -303,11 +414,40 @@
 
 	dd {
 		margin: 0;
+		font-size: 14px;
 		font-weight: 600;
 	}
 
+	.alasan-box {
+		display: grid;
+		gap: 4px;
+		padding: 10px 12px;
+		border-radius: var(--r);
+		background: var(--mist);
+	}
+
+	.alasan-box span {
+		font-size: 12px;
+		color: var(--muted);
+	}
+
+	.alasan-box p {
+		font-size: 14px;
+		font-weight: 500;
+	}
+
+	.attach-btn {
+		justify-self: start;
+	}
+
+	.divider {
+		border: 0;
+		border-top: 1px solid var(--line);
+		margin: 0;
+	}
+
 	.steps-title {
-		margin: 16px 0 10px;
+		margin: 0;
 		font-size: 14px;
 		font-weight: 800;
 	}

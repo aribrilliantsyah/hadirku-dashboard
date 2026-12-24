@@ -11,7 +11,7 @@
 		hadir: ['Hadir', 'ok'],
 		terlambat: ['Terlambat', 'warn'],
 		izin: ['Izin', 'off'],
-		absen: ['Tanpa keterangan', 'bad'],
+		absen: ['Belum absen', 'bad'],
 		libur: ['Libur', 'off'],
 		lembur: ['Lembur', 'ok']
 	};
@@ -22,11 +22,13 @@
 
 <style>
 	.chip {
-		display: inline-block;
-		padding: 2px 8px;
+		display: inline-flex;
+		align-items: center;
+		padding: 3px 8px;
 		border-radius: var(--r-sm);
 		font-size: 12px;
 		font-weight: 700;
+		line-height: 1.25;
 		white-space: nowrap;
 	}
 
@@ -46,7 +48,7 @@
 	}
 
 	.off {
-		background: #eceff4;
-		color: #3f4a5c;
+		background: var(--off-soft);
+		color: var(--label);
 	}
 </style>

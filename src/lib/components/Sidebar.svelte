@@ -12,7 +12,7 @@
 		ListChecks,
 		Users,
 		ChartColumn,
-		Building2,
+		BuildingComplex,
 		UserPlus,
 		LogOut
 	} from '@lucide/svelte';
@@ -54,7 +54,7 @@
 				items: [
 					{ href: '/kehadiran', label: 'Kehadiran hari ini', icon: Users },
 					{ href: '/rekap', label: 'Rekap & laporan', icon: ChartColumn },
-					{ href: '/kantor', label: 'Pengaturan kantor', icon: Building2 }
+					{ href: '/kantor', label: 'Pengaturan kantor', icon: BuildingComplex }
 				]
 			},
 			{
@@ -77,7 +77,7 @@
 
 <nav aria-label="Menu utama">
 	<a class="brand" href="/" onclick={onnavigate}>
-		<img src="/hadirku-wordmark.png" width="122" height="36" alt="Hadirku" />
+		<img src="/hadirku-wordmark.png" width="126" height="42" alt="Hadirku" />
 	</a>
 
 	<div class="groups">
@@ -105,16 +105,16 @@
 	</div>
 
 	{#if session.me}
-		<div class="me">
+		<div class={["me", { active: active('/akun') }]}>
 			<a class="who" href="/akun" onclick={onnavigate} aria-current={active('/akun') ? 'page' : undefined}>
-				<Avatar name={session.me.name} dark size={34} />
+				<Avatar name={session.me.name} dark={!active('/akun')} accent={active('/akun')} size={32} />
 				<span>
 					<strong>{session.me.name}</strong>
 					<small>{subtitle}</small>
 				</span>
 			</a>
 			<button class="logout" type="button" aria-label="Keluar" title="Keluar" onclick={() => session.logout()}>
-				<LogOut size={18} />
+				<LogOut size={16} strokeWidth={1.75} />
 			</button>
 		</div>
 	{/if}
@@ -125,18 +125,18 @@
 		display: flex;
 		flex-direction: column;
 		height: 100%;
-		padding: 20px 12px 12px;
+		padding: 18px 12px 16px;
 	}
 
 	.brand {
 		display: block;
 		align-self: flex-start;
-		padding: 0 10px 18px;
+		padding: 0 8px 6px;
 	}
 
 	.brand img {
 		display: block;
-		height: 36px;
+		height: 42px;
 		width: auto;
 	}
 
@@ -145,24 +145,25 @@
 		overflow-y: auto;
 		display: grid;
 		align-content: start;
-		gap: 14px;
+		gap: 1px;
 	}
 
 	header {
 		display: flex;
 		justify-content: space-between;
 		align-items: baseline;
-		padding: 0 10px 4px;
+		padding: 14px 10px 4px;
 	}
 
 	h2 {
 		font-size: 12px;
 		font-weight: 700;
-		color: var(--ink);
+		color: var(--label);
 	}
 
 	header span {
 		font-size: 11px;
+		font-weight: 500;
 		color: var(--muted);
 	}
 
@@ -170,17 +171,25 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
+		display: grid;
+		gap: 1px;
 	}
 
 	li a {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		min-height: 36px;
+		min-height: 34px;
 		padding: 0 10px;
-		border-radius: var(--r);
+		border-radius: var(--r-md);
 		color: var(--ink);
+		font-size: 13px;
 		font-weight: 500;
+	}
+
+	li a :global(svg) {
+		flex: none;
+		color: var(--label);
 	}
 
 	li a:hover {
@@ -190,8 +199,12 @@
 
 	li a[aria-current='page'] {
 		background: var(--blue-soft);
-		color: var(--blue);
+		color: var(--blue-ink);
 		font-weight: 700;
+	}
+
+	li a[aria-current='page'] :global(svg) {
+		color: var(--blue-ink);
 	}
 
 	.label {
@@ -199,25 +212,32 @@
 	}
 
 	.count {
-		min-width: 20px;
-		padding: 0 6px;
-		border-radius: 999px;
+		min-width: 21px;
+		padding: 1px 7px;
+		border-radius: 9px;
 		background: var(--blue);
 		color: var(--white);
 		font-size: 11px;
-		font-weight: 800;
+		font-weight: 700;
 		text-align: center;
-		line-height: 18px;
+		line-height: 14px;
 	}
 
 	.me {
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: 6px;
 		margin-top: 12px;
-		padding: 8px;
-		border-radius: var(--r-lg);
+		padding: 10px;
+		border: 1px solid transparent;
+		border-radius: var(--r);
 		background: var(--mist);
+		transition: background-color 0.12s ease, border-color 0.12s ease;
+	}
+
+	.me.active {
+		background: var(--blue-soft);
+		border-color: var(--blue);
 	}
 
 	.who {
@@ -228,7 +248,7 @@
 		gap: 10px;
 		color: var(--ink);
 		font-weight: 400;
-		border-radius: var(--r);
+		border-radius: var(--r-sm);
 	}
 
 	.who:hover {
@@ -243,23 +263,31 @@
 		display: block;
 		font-size: 13px;
 		font-weight: 700;
+		line-height: 1.25;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.me.active .who strong {
+		color: var(--blue-ink);
 	}
 
 	.who small {
 		display: block;
 		font-size: 11px;
 		color: var(--muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.logout {
 		flex: none;
 		display: grid;
 		place-items: center;
-		width: 34px;
-		height: 34px;
+		width: 30px;
+		height: 30px;
 		border: 0;
 		border-radius: var(--r-sm);
 		background: none;

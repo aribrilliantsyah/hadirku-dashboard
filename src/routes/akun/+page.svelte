@@ -29,7 +29,7 @@
 {#if session.me}
 	{const me = $derived(session.me)}
 	<div class="cols">
-		<section class="card">
+		<section class="card panel">
 			<div class="person head">
 				<Avatar name={me.name} dark size={44} />
 				<div>
@@ -37,6 +37,7 @@
 					<span>{me.username}{me.user_code ? `, ${me.user_code}` : ''}</span>
 				</div>
 			</div>
+			<hr class="divider" />
 			<dl>
 				<div><dt>Peran</dt><dd>{roleLabel[me.role]}</dd></div>
 				<div><dt>Atasan langsung</dt><dd>{session.me?.supervisor_name ?? 'Tidak ada'}</dd></div>
@@ -45,11 +46,11 @@
 				<div><dt>Mulai kerja</dt><dd>{me.started_work_at ? dateLong(me.started_work_at) : '-'}</dd></div>
 				<div><dt>WFH</dt><dd>{me.can_wfh ? 'Diizinkan' : 'Tidak diizinkan'}</dd></div>
 				<div><dt>Perangkat</dt><dd>{me.device_required ? 'Wajib ponsel terdaftar' : 'Bebas'}</dd></div>
-				<div><dt>Anggota tim</dt><dd>{session.teamSize ? `${session.teamSize.toLocaleString('id-ID')} orang` : 'Tidak ada'}</dd></div>
+				<div><dt>Anggota tim</dt><dd>{session.teamSize ? `${session.teamSize.toLocaleString('id-ID')} orang langsung` : 'Tidak ada'}</dd></div>
 			</dl>
 		</section>
 
-		<form class="card stack" onsubmit={change}>
+		<form class="card panel stack pw-form" onsubmit={change}>
 			<h2>Ganti sandi</h2>
 			{#if act.error}<div class="notice error" role="alert">{act.error}</div>{/if}
 			{#if act.done}<div class="notice info" role="status">{act.done}</div>{/if}
@@ -67,7 +68,7 @@
 				<input type="password" autocomplete="new-password" required bind:value={repeat} aria-invalid={mismatch} />
 				{#if mismatch}<span class="hint error">Sandi baru belum sama.</span>{/if}
 			</label>
-			<button class="btn primary" type="submit" disabled={act.busy || mismatch}>{act.busy ? 'Menyimpan…' : 'Ganti sandi'}</button>
+			<button class="btn primary submit-btn" type="submit" disabled={act.busy || mismatch}>{act.busy ? 'Menyimpan…' : 'Ganti sandi'}</button>
 		</form>
 	</div>
 {/if}
@@ -75,24 +76,53 @@
 <style>
 	.cols {
 		display: grid;
-		grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+		grid-template-columns: minmax(0, 1.68fr) minmax(300px, 420px);
 		gap: 16px;
 		align-items: start;
 	}
 
+	.panel {
+		padding: 22px;
+	}
+
+	.pw-form {
+		gap: 14px;
+	}
+
+	.pw-form h2 {
+		font-size: 16px;
+		font-weight: 800;
+	}
+
 	.head {
-		margin-bottom: 16px;
+		gap: 12px;
 	}
 
 	.head strong {
 		font-size: 17px;
+		font-weight: 800;
+	}
+
+	.head span {
+		font-size: 13px;
+	}
+
+	.divider {
+		border: 0;
+		border-top: 1px solid var(--line);
+		margin: 16px 0;
 	}
 
 	dl {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 12px 16px;
+		gap: 16px;
 		margin: 0;
+	}
+
+	dl > div {
+		display: grid;
+		gap: 3px;
 	}
 
 	dt {
@@ -102,8 +132,15 @@
 
 	dd {
 		margin: 0;
+		font-size: 14px;
 		font-weight: 600;
 		overflow-wrap: anywhere;
+	}
+
+	.submit-btn {
+		min-height: 43px;
+		border-radius: var(--r-card);
+		font-size: 15px;
 	}
 
 	.hint.error {

@@ -66,7 +66,7 @@
 
 	.shell {
 		display: grid;
-		grid-template-columns: 256px minmax(0, 1fr);
+		grid-template-columns: 240px minmax(0, 1fr);
 		min-height: 100vh;
 	}
 
@@ -79,7 +79,7 @@
 	}
 
 	main {
-		padding: 24px 28px 40px;
+		padding: 22px 28px 40px;
 		min-width: 0;
 	}
 

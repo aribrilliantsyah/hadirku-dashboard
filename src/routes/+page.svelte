@@ -2,7 +2,7 @@
 	import { api, get } from '#lib/api.js';
 	import { session } from '#lib/session.svelte.js';
 	import { Resource, Action } from '#lib/resource.svelte.js';
-	import { time, dateLong, dateShort, todayISO } from '#lib/format.js';
+	import { time, dateLong, dateShort, todayISO, initials } from '#lib/format.js';
 	import type { Page } from '#lib/paged.svelte.js';
 	import type { Attendance, NamedSubmission, Office } from '#lib/types.js';
 	import Loaded from '#lib/components/Loaded.svelte';
@@ -54,6 +54,15 @@
 	}
 
 	const kindLabel = (s: NamedSubmission) => (s.kind === 'overtime' ? 'Lembur' : (s.absence_type_name ?? 'Izin'));
+	const stageChipTone = (status: NamedSubmission['status']) =>
+		status === 'approved' ? 'done' : status === 'pending' ? 'wait' : status === 'rejected' ? 'bad' : 'off';
+	let stageLabel = $derived(
+		session.topManager
+			? `${initials(session.me?.name ?? 'HR')} HRD`
+			: session.me?.supervisor_name
+				? `${initials(session.me.supervisor_name)} · HRD`
+				: 'HRD'
+	);
 	let leaveNote = $derived(
 		!session.me
 			? ''
@@ -89,23 +98,23 @@
 				</div>
 			</div>
 			<div class="bar">
-				<Workday starts={d.office.starts} ends={d.office.ends} checkIn={a?.check_in ?? null} checkOut={a?.check_out ?? null} onBlue {now} />
+				<Workday starts={d.office.starts} ends={d.office.ends} checkIn={a?.check_in ?? null} checkOut={a?.check_out ?? null} onBlue showNow={!a} {now} />
 				{#if a && a.late_minutes > 0}<p class="late">Terlambat {a.late_minutes} menit</p>{/if}
 			</div>
 			<div class="act">
 				{#if !a}
 					{#if session.me?.can_wfh}
 						<div class="mode" role="radiogroup" aria-label="Lokasi kerja">
-							<label><input type="radio" bind:group={mode} value="wfo" /> Kantor</label>
-							<label><input type="radio" bind:group={mode} value="wfh" /> Rumah</label>
+							<button type="button" role="radio" aria-checked={mode === 'wfo'} onclick={() => (mode = 'wfo')}>Kantor (WFO)</button>
+							<button type="button" role="radio" aria-checked={mode === 'wfh'} onclick={() => (mode = 'wfh')}>Rumah (WFH)</button>
 						</div>
 					{/if}
-					<button class="btn" type="button" disabled={clock.busy} onclick={checkIn}>
-						<LogIn size={18} />{clock.busy ? 'Membaca lokasi…' : 'Absen masuk'}
+					<button class="btn cta" type="button" disabled={clock.busy} onclick={checkIn}>
+						<LogIn size={16} strokeWidth={2} />{clock.busy ? 'Membaca lokasi…' : 'Absen masuk'}
 					</button>
 				{:else if !a.check_out}
-					<button class="btn" type="button" disabled={clock.busy} onclick={checkOut}>
-						<LogOut size={18} />{clock.busy ? 'Membaca lokasi…' : 'Absen pulang'}
+					<button class="btn cta" type="button" disabled={clock.busy} onclick={checkOut}>
+						<LogOut size={16} strokeWidth={2} />{clock.busy ? 'Membaca lokasi…' : 'Absen pulang'}
 					</button>
 				{:else}
 					<p class="done">Selesai hari ini</p>
@@ -120,18 +129,22 @@
 			<section class="card">
 				<div class="card-head">
 					<h2>Pengajuan saya</h2>
-					<a href="/pengajuan">Semua</a>
+					<a class="all-link" href="/pengajuan">Semua</a>
 				</div>
 				{#if d.mine.length}
 					<div class="table-wrap">
 						<table>
-							<thead><tr><th>Jenis</th><th>Tanggal</th><th>Diajukan oleh</th><th>Status</th></tr></thead>
+							<thead><tr><th>Jenis</th><th>Tanggal</th><th>Tahap persetujuan</th><th>Status</th></tr></thead>
 							<tbody>
 								{#each d.mine as s (s.id)}
 									<tr>
 										<td>{kindLabel(s)}</td>
 										<td>{dateShort(s.work_date)}</td>
-										<td>{s.submitted_by === s.user_id ? 'Sendiri' : s.submitted_by_name}</td>
+										<td>
+											<span class="stage-chips">
+												<span class="stage-pill {stageChipTone(s.status)}">{stageLabel}</span>
+											</span>
+										</td>
 										<td><StatusChip status={s.status} /></td>
 									</tr>
 								{/each}
@@ -172,8 +185,9 @@
 
 	.times span {
 		display: block;
-		font-size: 13px;
-		opacity: 0.85;
+		font-size: 12px;
+		font-weight: 500;
+		color: #d6e2fc;
 	}
 
 	.times strong {
@@ -184,7 +198,7 @@
 	}
 
 	.times .dim strong {
-		opacity: 0.55;
+		opacity: 0.5;
 	}
 
 	.late {
@@ -194,27 +208,51 @@
 	}
 
 	.act {
-		display: grid;
-		gap: 8px;
-		justify-items: end;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 	}
 
-	.act .btn {
+	.act .cta {
+		min-height: 40px;
+		padding: 0 16px;
 		border-color: var(--white);
+		background: var(--white);
 		color: var(--blue);
+		font-weight: 800;
+	}
+
+	.act .cta:hover {
+		background: #f5f8ff;
 	}
 
 	.mode {
-		display: flex;
-		gap: 12px;
-		font-size: 13px;
-		font-weight: 600;
+		display: inline-flex;
+		gap: 4px;
+		padding: 4px;
+		border-radius: var(--r);
+		background: var(--blue-ink);
 	}
 
-	.mode input {
-		width: auto;
-		min-height: 0;
-		accent-color: var(--white);
+	.mode button {
+		border: 0;
+		border-radius: 7px;
+		padding: 6px 10px;
+		background: transparent;
+		color: var(--white);
+		font: inherit;
+		font-size: 12px;
+		font-weight: 600;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.mode button[aria-checked='true'] {
+		background: var(--white);
+		color: var(--blue-ink);
+		font-weight: 700;
 	}
 
 	.done {
@@ -225,23 +263,33 @@
 		margin-bottom: 16px;
 	}
 
+	.all-link {
+		font-size: 12px;
+		font-weight: 700;
+	}
+
 	.cols {
 		display: grid;
-		grid-template-columns: minmax(0, 2.6fr) minmax(240px, 1fr);
+		grid-template-columns: minmax(0, 2.75fr) minmax(260px, 300px);
 		gap: 16px;
 		align-items: start;
 	}
 
 	.big {
-		margin: 8px 0 6px;
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		margin: 8px 0 8px;
+		font-size: 15px;
+		font-weight: 500;
 		color: var(--muted);
 	}
 
 	.big strong {
 		font-size: 36px;
 		font-weight: 800;
+		line-height: 1.1;
 		color: var(--blue);
-		margin-right: 4px;
 	}
 
 	@media (max-width: 1000px) {
@@ -251,7 +299,7 @@
 		}
 
 		.act {
-			justify-items: start;
+			justify-content: flex-start;
 		}
 
 		.cols {

@@ -6,8 +6,12 @@
 	import Loaded from '#lib/components/Loaded.svelte';
 	import Workday from '#lib/components/Workday.svelte';
 	import StatusChip from '#lib/components/StatusChip.svelte';
+	import { Calendar } from '@lucide/svelte';
 
 	let month = $state(thisMonth());
+	let monthShort = $derived(
+		new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(`${month}-01T00:00:00`))
+	);
 
 	const office = new Resource(() => get<Office>('/office'));
 	const recap = new Resource(() => get<Recap>(`/recap?month=${month}`));
@@ -31,6 +35,10 @@
 		return d.workday ? 'absen' : 'libur';
 	}
 	const overtime = (d: RecapDay) => minutesBetween(d.overtime_start, d.overtime_end);
+	const workdayTone = (d: RecapDay) => {
+		const st = dayStatus(d);
+		return st === 'terlambat' ? 'late' : st === 'absen' ? 'missing' : st === 'hadir' ? 'blue' : 'idle';
+	};
 </script>
 
 <div class="page-head">
@@ -38,8 +46,9 @@
 		<h1>Presensi saya</h1>
 		<p>{period || 'Rekap mengikuti tanggal cut-off kantor'}</p>
 	</div>
-	<label class="field month">
-		<span class="sr-only">Bulan rekap</span>
+	<label class="month-chip" aria-label="Bulan rekap">
+		<Calendar size={14} strokeWidth={1.75} aria-hidden="true" />
+		<span>{monthShort}</span>
 		<input type="month" bind:value={month} max={thisMonth()} />
 	</label>
 </div>
@@ -77,7 +86,7 @@
 							<td>{d.check_in ? time(d.check_out) : '-'}</td>
 							<td class="bar">
 								{#if office.data}
-									<Workday starts={office.data.starts} ends={office.data.ends} checkIn={d.check_in} checkOut={d.check_out} labels={false} />
+									<Workday starts={office.data.starts} ends={office.data.ends} checkIn={d.check_in} checkOut={d.check_out} tone={workdayTone(d)} labels={false} />
 								{/if}
 							</td>
 							<td>{overtime(d) ? duration(overtime(d)) : '-'}</td>
@@ -104,18 +113,13 @@
 </Loaded>
 
 <style>
-	.month input {
-		min-height: 36px;
-		width: auto;
-	}
-
 	.stats {
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 		margin: 0 0 16px;
 		background: var(--white);
 		border: 1px solid var(--line);
-		border-radius: var(--r-lg);
+		border-radius: var(--r-card);
 	}
 
 	.stats div {
@@ -128,13 +132,15 @@
 
 	dt {
 		font-size: 12px;
+		font-weight: 500;
 		color: var(--muted);
 	}
 
 	dd {
 		margin: 0;
-		font-size: 21px;
+		font-size: 22px;
 		font-weight: 800;
+		line-height: 1.25;
 	}
 
 	th.bar,

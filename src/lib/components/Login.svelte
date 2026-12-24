@@ -74,13 +74,15 @@
 		display: grid;
 		place-items: center;
 		padding: 24px 16px;
+		background: var(--mist);
 	}
 
 	form {
-		width: min(410px, 100%);
+		width: min(400px, 100%);
 		display: grid;
-		gap: 14px;
-		padding: 28px;
+		gap: 16px;
+		padding: 32px;
+		border-radius: var(--r-lg);
 	}
 
 	img {
@@ -89,18 +91,30 @@
 	}
 
 	h1 {
-		font-size: 21px;
+		font-size: 22px;
 		font-weight: 800;
+		line-height: 1.25;
+		margin-bottom: 4px;
+	}
+
+	form > div p {
+		font-size: 13px;
+	}
+
+	input {
+		min-height: 45px;
 	}
 
 	.btn {
-		min-height: 44px;
+		min-height: 45px;
+		border-radius: var(--r-card);
+		font-size: 15px;
 	}
 
 	.demo {
 		display: grid;
 		gap: 8px;
-		padding-top: 10px;
+		padding-top: 12px;
 		border-top: 1px solid var(--line);
 	}
 
@@ -121,6 +135,7 @@
 		color: var(--ink);
 		font: inherit;
 		cursor: pointer;
+		transition: border-color 0.12s ease, background-color 0.12s ease;
 	}
 
 	.demo-btn:hover {
