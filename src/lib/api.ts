@@ -2,6 +2,8 @@
 // (see vite.config.ts); a production build points VITE_API_URL at it, or serves
 // both from one origin.
 
+import { hasDummyUser, isDummyToken, mockDownload, MockApiError, mockRequest } from './dummy/mockApi';
+
 const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '') + '/api/v2';
 const tokenKey = 'hadirku.token';
 
@@ -107,7 +109,26 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
 	return res;
 }
 
+function shouldUseMock(method: string, path: string, body?: unknown): boolean {
+	if (isDummyToken(getToken())) return true;
+	if (method === 'POST' && path === '/auth/login' && body && typeof body === 'object' && 'username' in body) {
+		return hasDummyUser(String((body as { username?: string }).username ?? ''));
+	}
+	return false;
+}
+
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+	if (shouldUseMock(method, path, body)) {
+		try {
+			return (await mockRequest(method, path, body, getToken())) as T;
+		} catch (e) {
+			if (e instanceof MockApiError) {
+				if (e.status === 401 && path !== '/auth/login') onUnauthorized();
+				throw new ApiError(e.status, e.code);
+			}
+			throw e;
+		}
+	}
 	const res = await send(method, path, body);
 	if (res.status === 204) return undefined as T;
 	return res.json() as Promise<T>;
@@ -118,6 +139,16 @@ export const get = <T>(path: string) => api<T>('GET', path);
 // Private files and Excel exports need the Bearer header, so they are fetched
 // and handed to the browser as a download.
 export async function download(path: string, filename: string) {
+	if (isDummyToken(getToken())) {
+		const blob = mockDownload(path, filename, getToken());
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = filename;
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		return;
+	}
 	const res = await send('GET', path);
 	const url = URL.createObjectURL(await res.blob());
 	const disposition = res.headers.get('Content-Disposition') ?? '';

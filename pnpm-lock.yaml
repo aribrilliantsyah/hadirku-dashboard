@@ -1,3 +1,97 @@
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    configDependencies: {}
+    packageManagerDependencies:
+      '@pnpm/exe':
+        specifier: ^10.28.1
+        version: 10.34.10
+      pnpm:
+        specifier: ^10.28.1
+        version: 10.34.10
+
+packages:
+
+  '@pnpm/exe@10.34.10':
+    resolution: {integrity: sha512-hhGclqaPQ7N3kc2GdHs5J+R+XYnYQA6mtF3wNS4/liJfKu9eqnPzZjEDEJ4tMa93PuFpG3AJdEA0Np1k7mGmsQ==}
+    hasBin: true
+
+  '@pnpm/linux-arm64@10.34.10':
+    resolution: {integrity: sha512-qEUC0rs6b7lPyy8veh/j/kgQjE6bXlWEhf7m0mwcSwYg6SxK0XrWMU/Yxztv3oQaCCRRqA6fTZh1py3E3cQ7cA==}
+    cpu: [arm64]
+    os: [linux]
+    hasBin: true
+
+  '@pnpm/linux-x64@10.34.10':
+    resolution: {integrity: sha512-j1UpfI4Kd2zJFcmRVHYtVyaVymYKh6cHk8mP5s0gBXE82O89lhZbjrViEbvjbISBaIo6vpjqxrPMpGDzqpjDoA==}
+    cpu: [x64]
+    os: [linux]
+    hasBin: true
+
+  '@pnpm/macos-arm64@10.34.10':
+    resolution: {integrity: sha512-uD9TVUmMGrOGyBViWQpQYblo0Qy5LzhjX4ELckpLzEJwe8CdfR+ish/9mhpwXlFifRWV6sywd9309yhfFhajug==}
+    cpu: [arm64]
+    os: [darwin]
+    hasBin: true
+
+  '@pnpm/macos-x64@10.34.10':
+    resolution: {integrity: sha512-Erg8rP0O7+cCqyExyvjYjkAYd9CpJhwku0DEfmN22lLM7Jxf7wHNkGkQ+MpTmhSkxWxTPik5pSrJw+Xub5Z7wA==}
+    cpu: [x64]
+    os: [darwin]
+    hasBin: true
+
+  '@pnpm/win-arm64@10.34.10':
+    resolution: {integrity: sha512-TwfGRk1KFeDgpsqxzoTz8CcWyUOG8UR01bWUVNyt5yYDw1MYsxJNPB9Wu5/aMbBQ1eJH0PrTOuRuRsJ1F+SEYg==}
+    cpu: [arm64]
+    os: [win32]
+    hasBin: true
+
+  '@pnpm/win-x64@10.34.10':
+    resolution: {integrity: sha512-mU/eOwsDSF36Xtb9jEJx+RJQ8guwYnjzIDbna4CkDTn/wIXF9FOX+vQIbsIMcsP8Hf7CboEPfZRV8j02tMllPg==}
+    cpu: [x64]
+    os: [win32]
+    hasBin: true
+
+  pnpm@10.34.10:
+    resolution: {integrity: sha512-0/VP2B0ZRYbSINWus5ieYnqjzQrYomFiuuKkpuCkF41emQVtjTP2MDSwYz2pQsf1n4Q7q6Nxapg3qCbJqqAeSg==}
+    engines: {node: '>=18.12'}
+    hasBin: true
+
+snapshots:
+
+  '@pnpm/exe@10.34.10':
+    optionalDependencies:
+      '@pnpm/linux-arm64': 10.34.10
+      '@pnpm/linux-x64': 10.34.10
+      '@pnpm/macos-arm64': 10.34.10
+      '@pnpm/macos-x64': 10.34.10
+      '@pnpm/win-arm64': 10.34.10
+      '@pnpm/win-x64': 10.34.10
+
+  '@pnpm/linux-arm64@10.34.10':
+    optional: true
+
+  '@pnpm/linux-x64@10.34.10':
+    optional: true
+
+  '@pnpm/macos-arm64@10.34.10':
+    optional: true
+
+  '@pnpm/macos-x64@10.34.10':
+    optional: true
+
+  '@pnpm/win-arm64@10.34.10':
+    optional: true
+
+  '@pnpm/win-x64@10.34.10':
+    optional: true
+
+  pnpm@10.34.10: {}
+
+---
 lockfileVersion: '9.0'
 
 settings:
