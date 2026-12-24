@@ -2,10 +2,18 @@
 	import { goto } from '$app/navigation';
 	import { session } from '#lib/session.svelte.js';
 	import { Action } from '#lib/resource.svelte.js';
+	import { quickLoginAccounts, type DummyCredential } from '#lib/dummy/index.js';
 
 	let username = $state('');
 	let password = $state('');
+	let picked = $state<DummyCredential | null>(null);
 	const act = new Action();
+
+	function chooseDemo(acc: DummyCredential) {
+		username = acc.username;
+		password = acc.password;
+		picked = acc;
+	}
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -35,6 +43,27 @@
 		</label>
 
 		<button class="btn primary" type="submit" disabled={act.busy}>{act.busy ? 'Memeriksa…' : 'Masuk'}</button>
+
+		<div class="demo" aria-label="Pilih akun demo">
+			<p class="muted small"><strong>Akun demo:</strong> isi cepat berdasarkan peran</p>
+			<div class="demo-grid">
+				{#each quickLoginAccounts as acc (acc.id)}
+					<button
+						type="button"
+						class="demo-btn"
+						aria-pressed={username === acc.username}
+						onclick={() => chooseDemo(acc)}
+					>
+						<strong>{acc.quick_label}</strong>
+						<span>{acc.name}</span>
+					</button>
+				{/each}
+			</div>
+			{#if picked && username === picked.username}
+				<p class="muted small">{picked.quick_note}</p>
+			{/if}
+		</div>
+
 		<p class="muted small">Lupa sandi? Pulihkan lewat aplikasi mobile atau minta admin mengatur ulang.</p>
 	</form>
 </main>
@@ -48,7 +77,7 @@
 	}
 
 	form {
-		width: min(380px, 100%);
+		width: min(410px, 100%);
 		display: grid;
 		gap: 14px;
 		padding: 28px;
@@ -66,5 +95,53 @@
 
 	.btn {
 		min-height: 44px;
+	}
+
+	.demo {
+		display: grid;
+		gap: 8px;
+		padding-top: 10px;
+		border-top: 1px solid var(--line);
+	}
+
+	.demo-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+
+	.demo-btn {
+		display: grid;
+		gap: 2px;
+		text-align: left;
+		padding: 8px 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--r);
+		background: var(--mist);
+		color: var(--ink);
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.demo-btn:hover {
+		border-color: #b9c3d3;
+	}
+
+	.demo-btn[aria-pressed='true'] {
+		border-color: var(--blue);
+		background: var(--blue-soft);
+	}
+
+	.demo-btn strong {
+		font-size: 13px;
+		font-weight: 700;
+	}
+
+	.demo-btn span {
+		font-size: 12px;
+		color: var(--muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 </style>
