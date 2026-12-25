@@ -7,11 +7,10 @@ Dokumen ini merangkum seluruh endpoint, payload, query parameter, dan struktur k
 Seluruh komunikasi ke backend dipusatkan di `src/lib/`:
 
 - `src/lib/api/endpoints.ts` — Daftar seluruh path endpoint API (`/api/v2/...`).
-- `src/lib/api/client.ts` — HTTP client (header `Authorization: Bearer <token>`, upload `FormData`, download binary, dan sakelar mock).
+- `src/lib/api/client.ts` — HTTP client (header `Authorization: Bearer <token>`, upload `FormData`, dan download binary).
 - `src/lib/api/errors.ts` — Mapping error code server `{ "message": "<code>" }` ke pesan UI Bahasa Indonesia.
 - `src/lib/types/*.ts` — Kontrak TypeScript Request DTO & Response model per domain (`auth`, `user`, `attendance`, `submission`, `office`, `report`, `common`).
 - `src/lib/services/*.service.ts` — Fungsi pemanggilan API per modul domain.
-- `src/lib/dummy/` — Data & mock API lokal untuk preview; dapat dimatikan sepenuhnya via `VITE_ENABLE_DEMO_MOCK=false`.
 
 ## Konfigurasi & Autentikasi
 

@@ -1,6 +1,5 @@
 export {
 	API_BASE_URL,
-	IS_DEMO_MOCK_ENABLED,
 	buildQuery,
 	downloadFile,
 	getToken,

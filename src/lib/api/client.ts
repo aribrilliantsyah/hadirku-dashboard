@@ -2,15 +2,11 @@
 //
 // Environment variables:
 // - VITE_API_URL: Base URL of the backend API (empty = same origin / Vite proxy).
-// - VITE_ENABLE_DEMO_MOCK: Set to "false" to completely disable demo mock accounts
-//   when integrating against a live backend.
 
-import { hasDummyUser, isDummyToken, mockDownload, MockApiError, mockRequest } from '#lib/dummy/mockApi.js';
 import { ENDPOINTS } from './endpoints.js';
 import { ApiError } from './errors.js';
 
 export const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '') + '/api/v2';
-export const IS_DEMO_MOCK_ENABLED = import.meta.env.VITE_ENABLE_DEMO_MOCK !== 'false';
 
 const TOKEN_STORAGE_KEY = 'hadirku.token';
 
@@ -29,15 +25,6 @@ export function setToken(token: string | null): void {
 let onUnauthorized: () => void = () => {};
 export function handleUnauthorized(fn: () => void): void {
 	onUnauthorized = fn;
-}
-
-function shouldUseMock(method: HttpMethod, path: string, body?: unknown): boolean {
-	if (!IS_DEMO_MOCK_ENABLED) return false;
-	if (isDummyToken(getToken())) return true;
-	if (method === 'POST' && path === ENDPOINTS.auth.login && body && typeof body === 'object' && 'username' in body) {
-		return hasDummyUser(String((body as { username?: string }).username ?? ''));
-	}
-	return false;
 }
 
 async function rawFetch(method: HttpMethod, path: string, body?: unknown): Promise<Response> {
@@ -75,18 +62,6 @@ async function rawFetch(method: HttpMethod, path: string, body?: unknown): Promi
 }
 
 export async function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<T> {
-	if (shouldUseMock(method, path, body)) {
-		try {
-			return (await mockRequest(method, path, body, getToken())) as T;
-		} catch (e) {
-			if (e instanceof MockApiError) {
-				if (e.status === 401 && path !== ENDPOINTS.auth.login) onUnauthorized();
-				throw new ApiError(e.status, e.code);
-			}
-			throw e;
-		}
-	}
-
 	const res = await rawFetch(method, path, body);
 	if (res.status === 204) return undefined as T;
 	return res.json() as Promise<T>;
@@ -111,12 +86,6 @@ function triggerBrowserDownload(blob: Blob, filename: string): void {
 
 /** Downloads a private attachment or Excel export using the Bearer token. */
 export async function downloadFile(path: string, fallbackFilename: string): Promise<void> {
-	if (IS_DEMO_MOCK_ENABLED && isDummyToken(getToken())) {
-		const blob = mockDownload(path, fallbackFilename, getToken());
-		triggerBrowserDownload(blob, fallbackFilename);
-		return;
-	}
-
 	const res = await rawFetch('GET', path);
 	const disposition = res.headers.get('Content-Disposition') ?? '';
 	const resolvedName = /filename=([^;]+)/.exec(disposition)?.[1]?.replace(/^"|"$/g, '') ?? fallbackFilename;
