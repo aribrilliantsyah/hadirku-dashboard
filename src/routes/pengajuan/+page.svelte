@@ -1,29 +1,40 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { api, get, upload, download } from '#lib/api.js';
-	import { session } from '#lib/session.svelte.js';
-	import { Resource, Action } from '#lib/resource.svelte.js';
-	import { PagedList } from '#lib/paged.svelte.js';
-	import { dateShort, dateLong, todayISO, duration, minutesBetween, time, initials } from '#lib/format.js';
-	import type { NamedSubmission, AbsenceType } from '#lib/types.js';
-	import StatusChip from '#lib/components/StatusChip.svelte';
-	import Dialog from '#lib/components/Dialog.svelte';
-	import ApprovalSteps from '#lib/components/ApprovalSteps.svelte';
-	import SearchBox from '#lib/components/SearchBox.svelte';
-	import Pagination from '#lib/components/Pagination.svelte';
-	import PagedState from '#lib/components/PagedState.svelte';
-	import { Paperclip } from '@lucide/svelte';
+	import { attendanceService, fileService, officeService, submissionService } from '#lib/services/index.js';
+	import { session } from '#lib/state/session.svelte.js';
+	import { Action, Resource } from '#lib/state/resource.svelte.js';
+	import { PagedList } from '#lib/state/paged.svelte.js';
+	import { dateLong, dateShort, duration, initials, minutesBetween, time, todayISO } from '#lib/utils/format.js';
+	import type { Kind, NamedSubmission } from '#lib/types/index.js';
+	import Dialog from '#lib/components/ui/Dialog.svelte';
+	import PagedState from '#lib/components/ui/PagedState.svelte';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import SearchBox from '#lib/components/ui/SearchBox.svelte';
+	import StatusChip from '#lib/components/ui/StatusChip.svelte';
+	import ApprovalSteps from '#lib/components/domain/ApprovalSteps.svelte';
+	import { Paperclip } from '#lib/components/ui/icons.js';
 
-	const list = new PagedList<NamedSubmission>('/submissions?scope=mine', { kind: '', status: '', from: '', to: '', sort: 'newest' });
+	const list = new PagedList<NamedSubmission>(submissionService.mySubmissionsEndpoint, {
+		kind: '',
+		status: '',
+		from: '',
+		to: '',
+		sort: 'newest'
+	});
 	list.track();
+
 	const data = new Resource(async () => {
-		const [types, balance] = await Promise.all([get<AbsenceType[]>('/absence-types'), get<{ remaining: number }>('/leave-balance')]);
+		const [types, balance] = await Promise.all([
+			officeService.getAbsenceTypes(),
+			attendanceService.getLeaveBalance()
+		]);
 		return { types, balance: balance.remaining };
 	});
 
 	const label = (s: NamedSubmission) => (s.kind === 'overtime' ? 'Lembur' : (s.absence_type_name ?? 'Izin'));
 	const stageTone = (status: NamedSubmission['status']) =>
 		status === 'approved' ? 'done' : status === 'pending' ? 'wait' : status === 'rejected' ? 'bad' : 'off';
+
 	let stageLabel = $derived(
 		session.topManager
 			? `${initials(session.me?.name ?? 'HR')} HRD`
@@ -44,6 +55,7 @@
 						? 'all'
 						: ''
 	);
+
 	function setQuick(tab: 'all' | 'absence' | 'overtime' | 'pending') {
 		if (tab === 'all') {
 			list.setFilter('kind', '');
@@ -60,9 +72,9 @@
 	// Overtime is filed by the direct supervisor unless you lead a team or have no supervisor.
 	let ownOvertime = $derived(!session.me?.supervisor_id || session.leads);
 
-	// New request
+	// New submission modal state
 	let formOpen = $state(page.url.searchParams.has('ajukan'));
-	let kind = $state<'absence' | 'overtime'>('absence');
+	let kind = $state<Kind>('absence');
 	let typeId = $state(0);
 	let day = $state(todayISO());
 	let reason = $state('');
@@ -92,8 +104,8 @@
 	async function send(e: SubmitEvent) {
 		e.preventDefault();
 		const ok = await submit.run(async () => {
-			const attachment = file ? await upload(file) : '';
-			await api('POST', '/submissions', {
+			const attachment = file ? await fileService.upload(file) : '';
+			await submissionService.create({
 				kind,
 				work_date: day,
 				reason: reason.trim(),
@@ -101,6 +113,7 @@
 				...(kind === 'absence' ? { absence_type_id: typeId } : {})
 			});
 		}, 'Pengajuan terkirim.');
+
 		if (ok) {
 			reason = '';
 			file = null;
@@ -110,21 +123,22 @@
 		}
 	}
 
-	// Detail and actions
+	// Detail drawer & row actions
 	let detail = $state<NamedSubmission | null>(null);
 	let detailOpen = $state(false);
 	const act = new Action();
 
 	async function cancel(s: NamedSubmission) {
 		if (!confirm(`Batalkan pengajuan ${label(s).toLowerCase()} tanggal ${dateShort(s.work_date)}?`)) return;
-		if (await act.run(() => api('POST', `/submissions/${s.id}/decision`, { status: 'cancelled' }), 'Pengajuan dibatalkan.')) {
+		if (await act.run(() => submissionService.cancel(s.id), 'Pengajuan dibatalkan.')) {
 			detailOpen = false;
 			list.reload();
 		}
 	}
+
 	async function overtime(s: NamedSubmission, step: 'start' | 'end') {
-		const path = step === 'start' ? '/overtime/start' : `/overtime/${s.id}/end`;
-		if (await act.run(() => api('POST', path), step === 'start' ? 'Lembur dimulai.' : 'Lembur selesai.')) list.reload();
+		const call = step === 'start' ? () => submissionService.startOvertime() : () => submissionService.endOvertime(s.id);
+		if (await act.run(call, step === 'start' ? 'Lembur dimulai.' : 'Lembur selesai.')) list.reload();
 	}
 </script>
 
@@ -152,7 +166,7 @@
 		<button type="button" aria-pressed={quickTab === 'pending'} onclick={() => setQuick('pending')}>Menunggu</button>
 	</div>
 
-	<div class="toolbar compact-filters">
+	<div class="toolbar">
 		<label class="filter">
 			<span>Status</span>
 			<select value={list.filters.status} onchange={(e) => list.setFilter('status', e.currentTarget.value)}>
@@ -190,38 +204,38 @@
 				Ajukan izin sakit, cuti, atau keperluan keluarga dari tombol Ajukan izin.
 			</p>
 		{/snippet}
-			<table>
-				<thead>
-					<tr><th>Jenis</th><th>Tanggal</th><th>Diajukan oleh</th><th>Tahap persetujuan</th><th>Status</th><th><span class="sr-only">Aksi</span></th></tr>
-				</thead>
-				<tbody>
-					{#each list.items as s (s.id)}
-						<tr>
-							<td>{label(s)}</td>
-							<td>{dateShort(s.work_date)}</td>
-							<td>{s.submitted_by === s.user_id ? 'Sendiri' : s.submitted_by_name}</td>
-							<td>
-								<span class="stage-chips">
-									<span class="stage-pill {stageTone(s.status)}">{stageLabel}</span>
-								</span>
-							</td>
-							<td><StatusChip status={s.status} /></td>
-							<td class="row-act">
-								{#if s.kind === 'overtime' && s.status === "approved" && s.work_date === todayISO() && !s.overtime_start}
-									<button class="link" type="button" disabled={act.busy} onclick={() => overtime(s, 'start')}>Mulai lembur</button>
-								{:else if s.kind === 'overtime' && s.overtime_start && !s.overtime_end}
-									<button class="link" type="button" disabled={act.busy} onclick={() => overtime(s, 'end')}>Akhiri lembur</button>
-								{/if}
-								{#if s.status === 'pending'}
-									<button class="link danger" type="button" disabled={act.busy} onclick={() => cancel(s)}>Batalkan</button>
-								{/if}
-								<button class="link" type="button" onclick={() => ((detail = s), (detailOpen = true))}>Detail</button>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-			<Pagination {list} noun="pengajuan" />
+		<table>
+			<thead>
+				<tr><th>Jenis</th><th>Tanggal</th><th>Diajukan oleh</th><th>Tahap persetujuan</th><th>Status</th><th class="num">Aksi</th></tr>
+			</thead>
+			<tbody>
+				{#each list.items as s (s.id)}
+					<tr>
+						<td class="nowrap">{label(s)}</td>
+						<td class="nowrap">{dateShort(s.work_date)}</td>
+						<td class="nowrap">{s.submitted_by === s.user_id ? 'Sendiri' : s.submitted_by_name}</td>
+						<td class="nowrap">
+							<span class="stage-chips">
+								<span class="stage-pill {stageTone(s.status)}">{stageLabel}</span>
+							</span>
+						</td>
+						<td class="nowrap"><StatusChip status={s.status} /></td>
+						<td class="row-act">
+							{#if s.kind === 'overtime' && s.status === 'approved' && s.work_date === todayISO() && !s.overtime_start}
+								<button class="link" type="button" disabled={act.busy} onclick={() => overtime(s, 'start')}>Mulai lembur</button>
+							{:else if s.kind === 'overtime' && s.overtime_start && !s.overtime_end}
+								<button class="link" type="button" disabled={act.busy} onclick={() => overtime(s, 'end')}>Akhiri lembur</button>
+							{/if}
+							{#if s.status === 'pending'}
+								<button class="link danger" type="button" disabled={act.busy} onclick={() => cancel(s)}>Batalkan</button>
+							{/if}
+							<button class="link" type="button" onclick={() => ((detail = s), (detailOpen = true))}>Detail</button>
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+		<Pagination {list} noun="pengajuan" />
 	</PagedState>
 </div>
 
@@ -293,7 +307,7 @@
 				<p>{detail.reason}</p>
 			</div>
 			{#if detail.attachment}
-				<button class="btn sm attach-btn" type="button" onclick={() => download(`/uploads/${detail!.attachment}`, 'lampiran')}>
+				<button class="btn sm attach-btn" type="button" onclick={() => fileService.downloadAttachment(detail!.attachment)}>
 					<Paperclip size={15} strokeWidth={1.75} />Unduh lampiran ({detail.attachment})
 				</button>
 			{/if}
@@ -311,35 +325,8 @@
 </Dialog>
 
 <style>
-	.filter-bar {
-		display: flex;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 12px;
-		flex-wrap: wrap;
-		margin-bottom: 12px;
-	}
-
-	.filter-bar .pills,
-	.compact-filters {
-		margin-bottom: 0;
-	}
-
 	.modal-pills {
 		margin-bottom: 0;
-	}
-
-	.row-act {
-		white-space: nowrap;
-		text-align: right;
-	}
-
-	.row-act .link {
-		font-size: 12px;
-	}
-
-	.row-act .link + .link {
-		margin-left: 12px;
 	}
 
 	.notice {
@@ -354,7 +341,7 @@
 		min-height: 50px;
 		padding: 12px 14px;
 		border: 1.5px solid var(--line);
-		border-radius: var(--r);
+		border-radius: var(--radius);
 		background: var(--mist);
 		color: var(--label);
 		font-size: 13px;
@@ -375,15 +362,11 @@
 
 	.info-box {
 		padding: 10px 12px;
-		border-radius: var(--r);
+		border-radius: var(--radius);
 		background: var(--blue-soft);
 		color: var(--blue-ink);
 		font-size: 12px;
 		font-weight: 500;
-	}
-
-	.end {
-		justify-content: flex-end;
 	}
 
 	.detail-body {
@@ -422,7 +405,7 @@
 		display: grid;
 		gap: 4px;
 		padding: 10px 12px;
-		border-radius: var(--r);
+		border-radius: var(--radius);
 		background: var(--mist);
 	}
 
@@ -438,12 +421,6 @@
 
 	.attach-btn {
 		justify-self: start;
-	}
-
-	.divider {
-		border: 0;
-		border-top: 1px solid var(--line);
-		margin: 0;
 	}
 
 	.steps-title {

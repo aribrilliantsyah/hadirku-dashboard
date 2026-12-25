@@ -1,21 +1,20 @@
 <script lang="ts">
-	import { api, get } from '#lib/api.js';
-	import { session } from '#lib/session.svelte.js';
-	import { Resource, Action } from '#lib/resource.svelte.js';
-	import { time, dateLong, dateShort, todayISO, initials } from '#lib/format.js';
-	import type { Page } from '#lib/paged.svelte.js';
-	import type { Attendance, NamedSubmission, Office } from '#lib/types.js';
-	import Loaded from '#lib/components/Loaded.svelte';
-	import Workday from '#lib/components/Workday.svelte';
-	import StatusChip from '#lib/components/StatusChip.svelte';
-	import { LogIn, LogOut, MapPin } from '@lucide/svelte';
+	import { attendanceService, officeService, submissionService } from '#lib/services/index.js';
+	import { session } from '#lib/state/session.svelte.js';
+	import { Action, Resource } from '#lib/state/resource.svelte.js';
+	import { dateLong, dateShort, initials, time, todayISO } from '#lib/utils/format.js';
+	import type { GeoCoords, NamedSubmission, WorkMode } from '#lib/types/index.js';
+	import Loaded from '#lib/components/ui/Loaded.svelte';
+	import StatusChip from '#lib/components/ui/StatusChip.svelte';
+	import Workday from '#lib/components/domain/Workday.svelte';
+	import { LogIn, LogOut, MapPin } from '#lib/components/ui/icons.js';
 
 	const data = new Resource(async () => {
 		const [today, office, mine, balance] = await Promise.all([
-			get<{ attendance: Attendance | null }>('/attendance/today'),
-			get<Office>('/office'),
-			get<Page<NamedSubmission>>('/submissions?scope=mine&limit=5'),
-			get<{ year: number; remaining: number }>('/leave-balance')
+			attendanceService.getToday(),
+			officeService.getOffice(),
+			submissionService.listMine(5),
+			attendanceService.getLeaveBalance()
 		]);
 		return { attendance: today.attendance, office, mine: mine.items, balance };
 	});
@@ -26,10 +25,8 @@
 		return () => clearInterval(t);
 	});
 
-	// Clocking in from the dashboard: WFH when the account allows it, otherwise
-	// WFO at the browser's location (the API checks the office radius).
 	const clock = new Action();
-	function position(): Promise<{ latitude: number; longitude: number }> {
+	function getBrowserCoords(): Promise<GeoCoords> {
 		return new Promise((resolve, reject) => {
 			if (!navigator.geolocation) return reject(new Error('Browser ini tidak bisa membaca lokasi.'));
 			navigator.geolocation.getCurrentPosition(
@@ -39,16 +36,17 @@
 			);
 		});
 	}
-	let mode = $state<'wfo' | 'wfh'>('wfo');
+
+	let mode = $state<WorkMode>('wfo');
 	async function checkIn() {
 		await clock.run(async () => {
-			await api('POST', '/attendance/check-in', { mode, ...(await position()) });
+			await attendanceService.checkIn({ mode, ...(await getBrowserCoords()) });
 			await data.reload();
 		});
 	}
 	async function checkOut() {
 		await clock.run(async () => {
-			await api('POST', '/attendance/check-out', await position());
+			await attendanceService.checkOut(await getBrowserCoords());
 			await data.reload();
 		});
 	}
@@ -56,6 +54,7 @@
 	const kindLabel = (s: NamedSubmission) => (s.kind === 'overtime' ? 'Lembur' : (s.absence_type_name ?? 'Izin'));
 	const stageChipTone = (status: NamedSubmission['status']) =>
 		status === 'approved' ? 'done' : status === 'pending' ? 'wait' : status === 'rejected' ? 'bad' : 'off';
+
 	let stageLabel = $derived(
 		session.topManager
 			? `${initials(session.me?.name ?? 'HR')} HRD`
@@ -63,6 +62,7 @@
 				? `${initials(session.me.supervisor_name)} · HRD`
 				: 'HRD'
 	);
+
 	let leaveNote = $derived(
 		!session.me
 			? ''
@@ -79,7 +79,7 @@
 		<h1>Halo, {session.me?.name}</h1>
 		<p>{dateLong(todayISO())}</p>
 	</div>
-	<a class="btn" href="/pengajuan?ajukan=1">Ajukan izin</a>
+	<a class="btn primary" href="/pengajuan?ajukan=1">Ajukan izin</a>
 </div>
 
 <Loaded resource={data} what="beranda">
@@ -172,7 +172,7 @@
 		align-items: center;
 		gap: 28px;
 		padding: 18px 22px;
-		border-radius: var(--r-lg);
+		border-radius: var(--radius);
 		background: var(--blue);
 		color: var(--white);
 		margin-bottom: 16px;
@@ -232,14 +232,14 @@
 		display: inline-flex;
 		gap: 4px;
 		padding: 4px;
-		border-radius: var(--r);
+		border-radius: var(--radius);
 		background: var(--blue-ink);
 	}
 
 	.mode button {
 		border: 0;
-		border-radius: 7px;
-		padding: 6px 10px;
+		border-radius: var(--radius);
+		padding: 6px 12px;
 		background: transparent;
 		color: var(--white);
 		font: inherit;
@@ -279,7 +279,7 @@
 		display: flex;
 		align-items: baseline;
 		gap: 6px;
-		margin: 8px 0 8px;
+		margin: 8px 0;
 		font-size: 15px;
 		font-weight: 500;
 		color: var(--muted);

@@ -2,10 +2,10 @@
 	import '@fontsource-variable/plus-jakarta-sans';
 	import '../app.css';
 	import { afterNavigate } from '$app/navigation';
-	import { session } from '#lib/session.svelte.js';
-	import Sidebar from '#lib/components/Sidebar.svelte';
-	import Login from '#lib/components/Login.svelte';
-	import { Menu } from '@lucide/svelte';
+	import { session } from '#lib/state/session.svelte.js';
+	import Sidebar from '#lib/components/layout/Sidebar.svelte';
+	import Login from '#lib/components/domain/Login.svelte';
+	import { Menu } from '#lib/components/ui/icons.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -116,7 +116,7 @@
 			width: 40px;
 			height: 40px;
 			border: 0;
-			border-radius: var(--r);
+			border-radius: var(--radius);
 			background: none;
 			color: var(--ink);
 			cursor: pointer;

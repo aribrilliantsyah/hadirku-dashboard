@@ -1,23 +1,22 @@
 <script lang="ts">
-	import { api } from '#lib/api.js';
-	import { session } from '#lib/session.svelte.js';
-	import { Action } from '#lib/resource.svelte.js';
-	import { PagedList } from '#lib/paged.svelte.js';
-	import { dateShort, dateLong, todayISO, time, duration, minutesBetween } from '#lib/format.js';
-	import type { NamedSubmission } from '#lib/types.js';
-	import Avatar from '#lib/components/Avatar.svelte';
-	import StatusChip from '#lib/components/StatusChip.svelte';
-	import Dialog from '#lib/components/Dialog.svelte';
-	import ApprovalSteps from '#lib/components/ApprovalSteps.svelte';
-	import NoAccess from '#lib/components/NoAccess.svelte';
-	import MemberPicker from '#lib/components/MemberPicker.svelte';
-	import SearchBox from '#lib/components/SearchBox.svelte';
-	import Pagination from '#lib/components/Pagination.svelte';
-	import PagedState from '#lib/components/PagedState.svelte';
-	import { Network, Calendar } from '@lucide/svelte';
+	import { submissionService } from '#lib/services/index.js';
+	import { session } from '#lib/state/session.svelte.js';
+	import { Action } from '#lib/state/resource.svelte.js';
+	import { PagedList } from '#lib/state/paged.svelte.js';
+	import { dateLong, dateShort, duration, minutesBetween, time, todayISO } from '#lib/utils/format.js';
+	import type { NamedSubmission } from '#lib/types/index.js';
+	import Avatar from '#lib/components/ui/Avatar.svelte';
+	import Dialog from '#lib/components/ui/Dialog.svelte';
+	import NoAccess from '#lib/components/ui/NoAccess.svelte';
+	import PagedState from '#lib/components/ui/PagedState.svelte';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import SearchBox from '#lib/components/ui/SearchBox.svelte';
+	import StatusChip from '#lib/components/ui/StatusChip.svelte';
+	import ApprovalSteps from '#lib/components/domain/ApprovalSteps.svelte';
+	import MemberPicker from '#lib/components/domain/MemberPicker.svelte';
+	import { Calendar, Network } from '#lib/components/ui/icons.js';
 
-	// Overtime the signed-in supervisor filed for direct reports.
-	const list = new PagedList<NamedSubmission>('/submissions?scope=filed&kind=overtime&sort=work_date', { status: '', from: '', to: '' });
+	const list = new PagedList<NamedSubmission>(submissionService.filedOvertimeEndpoint, { status: '', from: '', to: '' });
 	list.track();
 
 	let picked = $state(new Map<number, string>());
@@ -26,7 +25,6 @@
 	const submit = new Action();
 	let result = $state<{ ok: string[]; failed: string[] } | null>(null);
 
-	// One request per member; the API files each through that member's approval steps.
 	async function send(e: SubmitEvent) {
 		e.preventDefault();
 		if (!picked.size) return;
@@ -35,7 +33,7 @@
 		await submit.run(async () => {
 			for (const [id, name] of picked) {
 				try {
-					await api('POST', '/submissions', { kind: 'overtime', user_id: id, work_date: day, reason: reason.trim() });
+					await submissionService.create({ kind: 'overtime', user_id: id, work_date: day, reason: reason.trim() });
 					ok.push(name);
 				} catch (err) {
 					failed.push(`${name}: ${(err as Error).message}`);
@@ -43,7 +41,6 @@
 			}
 		});
 		result = { ok, failed };
-		// Keep only the members that failed, so the person can fix the date and resend.
 		picked = new Map([...picked].filter(([, name]) => failed.some((f) => f.startsWith(`${name}:`))));
 		if (!failed.length) reason = '';
 		list.reload();
@@ -52,7 +49,7 @@
 	const act = new Action();
 	async function cancel(s: NamedSubmission) {
 		if (!confirm(`Batalkan lembur ${s.user_name} tanggal ${dateShort(s.work_date)}?`)) return;
-		if (await act.run(() => api('POST', `/submissions/${s.id}/decision`, { status: 'cancelled' }), 'Pengajuan lembur dibatalkan.')) list.reload();
+		if (await act.run(() => submissionService.cancel(s.id), 'Pengajuan lembur dibatalkan.')) list.reload();
 	}
 
 	let detail = $state<NamedSubmission | null>(null);
@@ -173,7 +170,7 @@
 					{/snippet}
 					<table>
 						<thead>
-							<tr><th>Untuk</th><th>Tanggal</th><th>Jam</th><th>Status</th><th><span class="sr-only">Aksi</span></th></tr>
+							<tr><th>Untuk</th><th>Tanggal</th><th>Jam</th><th>Status</th><th class="num">Aksi</th></tr>
 						</thead>
 						<tbody>
 							{#each list.items as s (s.id)}
@@ -187,8 +184,8 @@
 											</div>
 										</div>
 									</td>
-									<td>{dateShort(s.work_date)}</td>
-									<td>
+									<td class="nowrap">{dateShort(s.work_date)}</td>
+									<td class="mono">
 										{#if s.overtime_start && s.overtime_end}
 											{time(s.overtime_start)} sampai {time(s.overtime_end)}
 										{:else if s.overtime_start}
@@ -197,7 +194,7 @@
 											<span class="muted">Belum dimulai</span>
 										{/if}
 									</td>
-									<td><StatusChip status={s.status} /></td>
+									<td class="nowrap"><StatusChip status={s.status} /></td>
 									<td class="row-act">
 										{#if s.status === 'pending'}
 											<button class="link danger" type="button" disabled={act.busy} onclick={() => cancel(s)}>Batalkan</button>
@@ -248,7 +245,7 @@
 
 	.split {
 		display: grid;
-		grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+		grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
 		gap: 16px;
 		align-items: start;
 	}
@@ -262,8 +259,8 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 8px;
-		padding: 10px;
-		border-radius: var(--r);
+		padding: 10px 12px;
+		border-radius: var(--radius);
 		background: var(--mist);
 		font-size: 12px;
 		color: var(--ink);
@@ -302,25 +299,12 @@
 
 	.status-select {
 		width: auto;
-		min-height: 32px;
-		padding: 4px 10px;
+		min-height: 40px;
+		padding: 6px 36px 6px 12px;
 		border-width: 1px;
-		border-radius: var(--r-md);
-		font-size: 12px;
+		border-radius: var(--radius);
+		font-size: 13px;
 		font-weight: 700;
-	}
-
-	.row-act {
-		white-space: nowrap;
-		text-align: right;
-	}
-
-	.row-act .link {
-		font-size: 12px;
-	}
-
-	.row-act .link + .link {
-		margin-left: 12px;
 	}
 
 	.modal-body {
@@ -337,7 +321,7 @@
 		display: grid;
 		gap: 6px;
 		padding: 12px 14px;
-		border-radius: var(--r);
+		border-radius: var(--radius);
 		background: var(--mist);
 	}
 
@@ -350,22 +334,12 @@
 		font-size: 13px;
 	}
 
-	.divider {
-		border: 0;
-		border-top: 1px solid var(--line);
-		margin: 0;
-	}
-
 	.steps-title {
 		font-size: 14px;
 		font-weight: 800;
 	}
 
-	.end {
-		justify-content: flex-end;
-	}
-
-	@media (max-width: 1050px) {
+	@media (max-width: 1180px) {
 		.split {
 			grid-template-columns: 1fr;
 		}

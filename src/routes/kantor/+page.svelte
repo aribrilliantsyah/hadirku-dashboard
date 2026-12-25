@@ -1,37 +1,37 @@
 <script lang="ts">
-	import { api, get } from '#lib/api.js';
-	import { session } from '#lib/session.svelte.js';
-	import { Resource, Action } from '#lib/resource.svelte.js';
-	import { PagedList } from '#lib/paged.svelte.js';
-	import { dateLong, todayISO } from '#lib/format.js';
-	import type { Office, AbsenceType, Holiday } from '#lib/types.js';
-	import Loaded from '#lib/components/Loaded.svelte';
-	import NoAccess from '#lib/components/NoAccess.svelte';
-	import Dialog from '#lib/components/Dialog.svelte';
-	import Pagination from '#lib/components/Pagination.svelte';
-	import PagedState from '#lib/components/PagedState.svelte';
-	import { Plus, X, Calendar } from '@lucide/svelte';
+	import { officeService } from '#lib/services/index.js';
+	import { session } from '#lib/state/session.svelte.js';
+	import { Action, Resource } from '#lib/state/resource.svelte.js';
+	import { PagedList } from '#lib/state/paged.svelte.js';
+	import { dateLong, todayISO } from '#lib/utils/format.js';
+	import type { AbsenceType, Holiday, Office } from '#lib/types/index.js';
+	import Dialog from '#lib/components/ui/Dialog.svelte';
+	import Loaded from '#lib/components/ui/Loaded.svelte';
+	import NoAccess from '#lib/components/ui/NoAccess.svelte';
+	import PagedState from '#lib/components/ui/PagedState.svelte';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import { Calendar, Plus, X } from '#lib/components/ui/icons.js';
 
-	const office = new Resource(() => get<Office>('/office'));
-	const types = new Resource(() => get<AbsenceType[]>('/absence-types'));
+	const office = new Resource(() => officeService.getOffice());
+	const types = new Resource(() => officeService.getAbsenceTypes());
 	const thisYear = todayISO().slice(0, 4);
-	const holidays = new PagedList<Holiday>('/holidays', { year: thisYear }, 'h');
+	const holidays = new PagedList<Holiday>(officeService.holidaysEndpoint, { year: thisYear }, 'h');
 	holidays.track();
 
-	// Office form keeps an editable copy; Batalkan restores the saved values.
 	let form = $state<Office | null>(null);
 	$effect(() => {
 		if (office.data && !form) form = { ...office.data };
 	});
 	let dirty = $derived(!!form && !!office.data && JSON.stringify(form) !== JSON.stringify(office.data));
 	const save = new Action();
+
 	async function saveOffice(e: SubmitEvent) {
 		e.preventDefault();
 		if (!form) return;
 		const ok = await save.run(
 			() =>
-				api('PUT', '/office', {
-					...form,
+				officeService.updateOffice({
+					...form!,
 					radius_m: Number(form!.radius_m),
 					annual_leave: Number(form!.annual_leave),
 					cutoff_day: Number(form!.cutoff_day),
@@ -54,7 +54,12 @@
 	async function updateType(t: AbsenceType, patch: Partial<AbsenceType>) {
 		if (
 			await typeAct.run(() =>
-				api('PUT', `/absence-types/${t.id}`, { name: t.name, cut_annual_leave: t.cut_annual_leave, active: t.active, ...patch })
+				officeService.updateAbsenceType(t.id, {
+					name: t.name,
+					cut_annual_leave: t.cut_annual_leave,
+					active: t.active,
+					...patch
+				})
 			)
 		) {
 			types.reload();
@@ -62,7 +67,10 @@
 	}
 	async function addType(e: SubmitEvent) {
 		e.preventDefault();
-		const ok = await typeAct.run(() => api('POST', '/absence-types', { name: newType.trim(), cut_annual_leave: newCut }), 'Jenis izin ditambahkan.');
+		const ok = await typeAct.run(
+			() => officeService.createAbsenceType({ name: newType.trim(), cut_annual_leave: newCut }),
+			'Jenis izin ditambahkan.'
+		);
 		if (ok) {
 			newType = '';
 			newCut = false;
@@ -75,7 +83,10 @@
 	let newDayName = $state('');
 	async function addDay(e: SubmitEvent) {
 		e.preventDefault();
-		const ok = await dayAct.run(() => api('PUT', `/holidays/${newDay}`, { name: newDayName.trim() }), 'Hari libur disimpan.');
+		const ok = await dayAct.run(
+			() => officeService.upsertHoliday(newDay, { name: newDayName.trim() }),
+			'Hari libur disimpan.'
+		);
 		if (ok) {
 			newDay = '';
 			newDayName = '';
@@ -84,7 +95,7 @@
 	}
 	async function removeDay(h: Holiday) {
 		if (!confirm(`Hapus ${h.name} (${dateLong(h.work_date)}) dari hari libur?`)) return;
-		if (await dayAct.run(() => api('DELETE', `/holidays/${h.work_date}`))) holidays.reload();
+		if (await dayAct.run(() => officeService.deleteHoliday(h.work_date))) holidays.reload();
 	}
 </script>
 
@@ -170,7 +181,7 @@
 								<button
 									type="button"
 									role="switch"
-									class={["switch", { on: t.active }]}
+									class={['switch', { on: t.active }]}
 									aria-checked={t.active}
 									aria-label="{t.active ? 'Nonaktifkan' : 'Aktifkan'} {t.name}"
 									disabled={typeAct.busy}
@@ -337,7 +348,7 @@
 
 	.rows li > :global(svg) {
 		flex: none;
-		color: var(--label);
+		color: var(--blue);
 	}
 
 	.rows li strong {
@@ -358,8 +369,8 @@
 		margin-left: auto;
 		border: 0;
 		background: none;
-		padding: 2px 6px;
-		border-radius: var(--r-sm);
+		padding: 3px 8px;
+		border-radius: var(--radius);
 		font: inherit;
 		font-size: 12px;
 		color: var(--muted);
@@ -378,7 +389,7 @@
 		height: 20px;
 		padding: 2px;
 		border: 0;
-		border-radius: 10px;
+		border-radius: var(--radius);
 		background: var(--line);
 		cursor: pointer;
 		transition: background-color 0.15s ease;
@@ -392,7 +403,7 @@
 		display: block;
 		width: 16px;
 		height: 16px;
-		border-radius: 50%;
+		border-radius: var(--radius-full);
 		background: var(--white);
 		transform: translateX(0);
 		transition: transform 0.15s ease;
@@ -417,28 +428,28 @@
 
 	.year-select {
 		width: auto;
-		min-height: 30px;
-		padding: 2px 10px;
+		min-height: 36px;
+		padding: 4px 36px 4px 12px;
 		border-width: 1px;
-		border-radius: var(--r-md);
-		font-size: 12px;
+		border-radius: var(--radius);
+		font-size: 13px;
 		font-weight: 600;
 	}
 
 	.hol-pager {
 		border: 1px solid var(--line);
-		border-radius: var(--r-md);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
 	.icon-btn {
 		display: grid;
 		place-items: center;
-		width: 26px;
-		height: 26px;
+		width: 28px;
+		height: 28px;
 		margin-left: auto;
 		border: 0;
-		border-radius: var(--r-sm);
+		border-radius: var(--radius);
 		background: none;
 		color: var(--muted);
 		cursor: pointer;
@@ -481,20 +492,10 @@
 		background: var(--blue-soft);
 	}
 
-	.divider {
-		border: 0;
-		border-top: 1px solid var(--line);
-		margin: 0;
-	}
-
 	.holiday-grid {
 		display: grid;
 		grid-template-columns: 180px minmax(0, 1fr);
 		gap: 12px;
-	}
-
-	.end {
-		justify-content: flex-end;
 	}
 
 	@media (max-width: 800px) {

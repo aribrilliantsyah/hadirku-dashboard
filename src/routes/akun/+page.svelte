@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { api } from '#lib/api.js';
-	import { session } from '#lib/session.svelte.js';
-	import { Action } from '#lib/resource.svelte.js';
-	import { roleLabel, dateLong } from '#lib/format.js';
-	import Avatar from '#lib/components/Avatar.svelte';
+	import { authService } from '#lib/services/index.js';
+	import { session } from '#lib/state/session.svelte.js';
+	import { Action } from '#lib/state/resource.svelte.js';
+	import { dateLong, roleLabel } from '#lib/utils/format.js';
+	import Avatar from '#lib/components/ui/Avatar.svelte';
 
 	let current = $state('');
 	let next = $state('');
@@ -14,7 +14,10 @@
 	async function change(e: SubmitEvent) {
 		e.preventDefault();
 		if (mismatch) return;
-		const ok = await act.run(() => api('PUT', '/me/password', { current_password: current, new_password: next }), 'Sandi diganti.');
+		const ok = await act.run(
+			() => authService.changePassword({ current_password: current, new_password: next }),
+			'Sandi diganti.'
+		);
 		if (ok) current = next = repeat = '';
 	}
 </script>
@@ -37,10 +40,10 @@
 					<span>{me.username}{me.user_code ? `, ${me.user_code}` : ''}</span>
 				</div>
 			</div>
-			<hr class="divider" />
+			<hr class="divider spaced" />
 			<dl>
 				<div><dt>Peran</dt><dd>{roleLabel[me.role]}</dd></div>
-				<div><dt>Atasan langsung</dt><dd>{session.me?.supervisor_name ?? 'Tidak ada'}</dd></div>
+				<div><dt>Atasan langsung</dt><dd>{me.supervisor_name ?? 'Tidak ada'}</dd></div>
 				<div><dt>Email</dt><dd>{me.email}</dd></div>
 				<div><dt>Telepon</dt><dd>{me.phone || '-'}</dd></div>
 				<div><dt>Mulai kerja</dt><dd>{me.started_work_at ? dateLong(me.started_work_at) : '-'}</dd></div>
@@ -107,9 +110,7 @@
 		font-size: 13px;
 	}
 
-	.divider {
-		border: 0;
-		border-top: 1px solid var(--line);
+	.spaced {
 		margin: 16px 0;
 	}
 
@@ -139,7 +140,7 @@
 
 	.submit-btn {
 		min-height: 43px;
-		border-radius: var(--r-card);
+		border-radius: var(--radius);
 		font-size: 15px;
 	}
 

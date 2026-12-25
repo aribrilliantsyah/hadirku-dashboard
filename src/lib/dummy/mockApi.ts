@@ -9,7 +9,7 @@ import {
 	dummyUsers,
 	getUserDummyData
 } from './index';
-import { cutoffPeriod, todayISO } from '#lib/format.js';
+import { cutoffPeriod, todayISO } from '#lib/utils/format.js';
 import type {
 	AbsenceType,
 	ApprovalStep,
@@ -31,7 +31,7 @@ import type {
 	Status,
 	TeamMember,
 	UserListItem
-} from '#lib/types.js';
+} from '#lib/types/index.js';
 
 export class MockApiError extends Error {
 	constructor(

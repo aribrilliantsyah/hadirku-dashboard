@@ -1,33 +1,41 @@
 <script lang="ts">
-	import { get } from '#lib/api.js';
-	import { Resource } from '#lib/resource.svelte.js';
-	import { time, dateShort, dateWeekday, duration, thisMonth, monthLabel, minutesBetween } from '#lib/format.js';
-	import type { Office, Recap, RecapDay } from '#lib/types.js';
-	import Loaded from '#lib/components/Loaded.svelte';
-	import Workday from '#lib/components/Workday.svelte';
-	import StatusChip from '#lib/components/StatusChip.svelte';
-	import { Calendar } from '@lucide/svelte';
+	import { attendanceService, officeService } from '#lib/services/index.js';
+	import { Resource } from '#lib/state/resource.svelte.js';
+	import {
+		dateShort,
+		dateWeekday,
+		duration,
+		minutesBetween,
+		monthLabel,
+		monthShortLabel,
+		thisMonth,
+		time
+	} from '#lib/utils/format.js';
+	import type { RecapDay } from '#lib/types/index.js';
+	import Loaded from '#lib/components/ui/Loaded.svelte';
+	import StatusChip from '#lib/components/ui/StatusChip.svelte';
+	import Workday from '#lib/components/domain/Workday.svelte';
+	import { Calendar } from '#lib/components/ui/icons.js';
 
 	let month = $state(thisMonth());
-	let monthShort = $derived(
-		new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(`${month}-01T00:00:00`))
-	);
+	let monthShort = $derived(monthShortLabel(month));
 
-	const office = new Resource(() => get<Office>('/office'));
-	const recap = new Resource(() => get<Recap>(`/recap?month=${month}`));
+	const office = new Resource(() => officeService.getOffice());
+	const recap = new Resource(() => attendanceService.getRecap(month));
 	$effect(() => {
 		month;
 		recap.reload();
 	});
 
-	// One month is at most 31 rows, so the status filter runs here.
 	let show = $state<'all' | 'absen' | 'terlambat' | 'izin' | 'lembur'>('all');
 	let allDays = $derived([...(recap.data?.details ?? [])].reverse());
 	let days = $derived(
 		show === 'all' ? allDays : allDays.filter((d) => (show === 'lembur' ? overtime(d) > 0 : dayStatus(d) === show))
 	);
 	let summary = $derived(recap.data?.summary[0]);
-	let period = $derived(allDays.length ? `Periode ${dateShort(allDays.at(-1)!.work_date)} sampai ${dateShort(allDays[0].work_date)}` : '');
+	let period = $derived(
+		allDays.length ? `Periode ${dateShort(allDays.at(-1)!.work_date)} sampai ${dateShort(allDays[0].work_date)}` : ''
+	);
 
 	function dayStatus(d: RecapDay) {
 		if (d.absence) return 'izin';
@@ -46,11 +54,13 @@
 		<h1>Presensi saya</h1>
 		<p>{period || 'Rekap mengikuti tanggal cut-off kantor'}</p>
 	</div>
-	<label class="month-chip" aria-label="Bulan rekap">
-		<Calendar size={14} strokeWidth={1.75} aria-hidden="true" />
-		<span>{monthShort}</span>
-		<input type="month" bind:value={month} max={thisMonth()} />
-	</label>
+	<div class="head-controls">
+		<label class="month-chip" aria-label="Bulan rekap">
+			<Calendar size={14} strokeWidth={1.75} aria-hidden="true" />
+			<span>{monthShort}</span>
+			<input type="month" bind:value={month} max={thisMonth()} />
+		</label>
+	</div>
 </div>
 
 <Loaded resource={recap} what="presensi">
@@ -80,17 +90,17 @@
 				<tbody>
 					{#each days as d (d.work_date)}
 						<tr>
-							<td>{dateWeekday(d.work_date)}</td>
-							<td>{d.mode ? d.mode.toUpperCase() : '-'}</td>
-							<td>{d.check_in ? time(d.check_in) : '-'}</td>
-							<td>{d.check_in ? time(d.check_out) : '-'}</td>
+							<td class="nowrap">{dateWeekday(d.work_date)}</td>
+							<td class="nowrap">{d.mode ? d.mode.toUpperCase() : '-'}</td>
+							<td class="mono">{d.check_in ? time(d.check_in) : '-'}</td>
+							<td class="mono">{d.check_in ? time(d.check_out) : '-'}</td>
 							<td class="bar">
 								{#if office.data}
 									<Workday starts={office.data.starts} ends={office.data.ends} checkIn={d.check_in} checkOut={d.check_out} tone={workdayTone(d)} labels={false} />
 								{/if}
 							</td>
-							<td>{overtime(d) ? duration(overtime(d)) : '-'}</td>
-							<td>
+							<td class="mono">{overtime(d) ? duration(overtime(d)) : '-'}</td>
+							<td class="nowrap">
 								<StatusChip status={dayStatus(d)} />
 								{#if d.absence}<span class="muted small">{d.absence}</span>{/if}
 							</td>
@@ -119,7 +129,8 @@
 		margin: 0 0 16px;
 		background: var(--white);
 		border: 1px solid var(--line);
-		border-radius: var(--r-card);
+		border-radius: var(--radius);
+		overflow: hidden;
 	}
 
 	.stats div {

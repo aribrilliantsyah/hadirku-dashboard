@@ -1,52 +1,66 @@
 <script lang="ts">
-	import { api, get } from '#lib/api.js';
-	import { session } from '#lib/session.svelte.js';
-	import { Resource, Action } from '#lib/resource.svelte.js';
-	import { PagedList, type Page } from '#lib/paged.svelte.js';
-	import { roleLabel } from '#lib/format.js';
-	import type { Profile, Role, UserListItem, HierarchyNode } from '#lib/types.js';
-	import Loaded from '#lib/components/Loaded.svelte';
-	import Avatar from '#lib/components/Avatar.svelte';
-	import Dialog from '#lib/components/Dialog.svelte';
-	import NoAccess from '#lib/components/NoAccess.svelte';
-	import SearchBox from '#lib/components/SearchBox.svelte';
-	import Pagination from '#lib/components/Pagination.svelte';
-	import PagedState from '#lib/components/PagedState.svelte';
-	import PersonSelect from '#lib/components/PersonSelect.svelte';
-	import { Network, ChevronRight, Smartphone } from '@lucide/svelte';
+	import { userService } from '#lib/services/index.js';
+	import { session } from '#lib/state/session.svelte.js';
+	import { Action, Resource } from '#lib/state/resource.svelte.js';
+	import { PagedList } from '#lib/state/paged.svelte.js';
+	import { roleLabel } from '#lib/utils/format.js';
+	import type { HierarchyNode, Profile, Role, UserListItem } from '#lib/types/index.js';
+	import Avatar from '#lib/components/ui/Avatar.svelte';
+	import Dialog from '#lib/components/ui/Dialog.svelte';
+	import Loaded from '#lib/components/ui/Loaded.svelte';
+	import NoAccess from '#lib/components/ui/NoAccess.svelte';
+	import PagedState from '#lib/components/ui/PagedState.svelte';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import SearchBox from '#lib/components/ui/SearchBox.svelte';
+	import PersonSelect from '#lib/components/domain/PersonSelect.svelte';
+	import { ChevronRight, Network, Smartphone } from '#lib/components/ui/icons.js';
 
-	const list = new PagedList<UserListItem>('/users', { active: 'true', role: '', supervisor_id: '', sort: 'name' });
+	const list = new PagedList<UserListItem>(userService.endpoint, {
+		active: 'true',
+		role: '',
+		supervisor_id: '',
+		sort: 'name'
+	});
 	list.track();
-	// The org chart has only people with a supervisor or reports, and comes whole
-	// from the API, so it does not depend on which page of the table is loaded.
+
 	const tree = new Resource(async () => {
 		const [nodes, active, withBoss] = await Promise.all([
-			get<HierarchyNode[]>('/users/hierarchy'),
-			get<Page<UserListItem>>('/users?active=true&limit=1'),
-			get<Page<UserListItem>>('/users?active=true&supervisor_id=0&limit=1')
+			userService.getHierarchy(),
+			userService.list({ active: 'true', limit: 1 }),
+			userService.list({ active: 'true', supervisor_id: 0, limit: 1 })
 		]);
 		return { nodes, active: active.total, withoutBoss: withBoss.total };
 	});
 
 	let children = $derived.by(() => {
 		const map = new Map<number, HierarchyNode[]>();
-		for (const u of tree.data?.nodes ?? []) if (u.supervisor_id) map.set(u.supervisor_id, [...(map.get(u.supervisor_id) ?? []), u]);
+		for (const u of tree.data?.nodes ?? []) {
+			if (u.supervisor_id) map.set(u.supervisor_id, [...(map.get(u.supervisor_id) ?? []), u]);
+		}
 		return map;
 	});
 	let roots = $derived((tree.data?.nodes ?? []).filter((u) => !u.supervisor_id));
-	// Active accounts outside the chart: no supervisor and nobody reporting to them.
 	let unassigned = $derived(tree.data ? tree.data.withoutBoss - roots.length : 0);
 
-	// People who may not be chosen as supervisor of `id`: the person and everyone below them.
 	function below(id: number): Set<number> {
 		const out = new Set([id]);
 		const stack = [id];
-		while (stack.length) for (const c of children.get(stack.pop()!) ?? []) if (!out.has(c.id)) out.add(c.id), stack.push(c.id);
+		while (stack.length) {
+			for (const c of children.get(stack.pop()!) ?? []) {
+				if (!out.has(c.id)) {
+					out.add(c.id);
+					stack.push(c.id);
+				}
+			}
+		}
 		return out;
 	}
 
-	// Create or edit. PUT replaces the profile, so every field is sent back.
-	type Form = Omit<Profile, 'id' | 'profile_picture'> & { id: number | null; password: string; supervisor_name: string | null };
+	type Form = Omit<Profile, 'id' | 'profile_picture'> & {
+		id: number | null;
+		password: string;
+		supervisor_name: string | null;
+	};
 	const blank = (): Form => ({
 		id: null,
 		username: '',
@@ -65,6 +79,7 @@
 		supervisor_id: null,
 		supervisor_name: null
 	});
+
 	let form = $state<Form>(blank());
 	let editing = $state<Profile | null>(null);
 	let formOpen = $state(false);
@@ -77,14 +92,15 @@
 		save.error = null;
 		formOpen = true;
 	}
-	// The org chart holds only id, name and role; read the full profile before editing.
+
 	async function openById(id: number) {
 		let u: Profile | undefined;
-		if (await load.run(async () => (u = await get<Profile>(`/users/${id}`)))) {
+		if (await load.run(async () => (u = await userService.getById(id)))) {
 			const boss = tree.data?.nodes.find((n) => n.id === u!.supervisor_id)?.name ?? null;
 			open({ ...u!, supervisor_name: boss, device_bound: false, reports: children.get(id)?.length ?? 0 });
 		}
 	}
+
 	let blocked = $derived(form.id ? below(form.id) : new Set<number>());
 
 	async function submit(e: SubmitEvent) {
@@ -105,8 +121,8 @@
 		};
 		const ok = await save.run(() =>
 			form.id
-				? api('PUT', `/users/${form.id}`, { ...body, active: form.active })
-				: api('POST', '/users', { ...body, username: form.username.trim(), password: form.password })
+				? userService.update(form.id, { ...body, active: form.active })
+				: userService.create({ ...body, username: form.username.trim(), password: form.password })
 		);
 		if (ok) {
 			formOpen = false;
@@ -122,7 +138,7 @@
 	async function confirmResetDevice() {
 		if (!resetUser) return;
 		const u = resetUser;
-		if (await act.run(() => api('DELETE', `/users/${u.id}/device`), `Perangkat ${u.name} direset.`)) {
+		if (await act.run(() => userService.resetDevice(u.id), `Perangkat ${u.name} direset.`)) {
 			resetOpen = false;
 			resetUser = null;
 			list.reload();
@@ -135,7 +151,7 @@
 	const pw = new Action();
 	async function setPassword(e: SubmitEvent) {
 		e.preventDefault();
-		if (await pw.run(() => api('PUT', `/users/${pwUser!.id}/password`, { new_password: newPassword }))) {
+		if (await pw.run(() => userService.resetPassword(pwUser!.id, { new_password: newPassword }))) {
 			act.done = `Sandi ${pwUser!.name} diatur ulang. Sesi aktifnya berakhir.`;
 			pwOpen = false;
 			newPassword = '';
@@ -244,31 +260,60 @@
 					{/snippet}
 					<table>
 						<thead>
-							<tr><th>Pengguna</th><th>Peran</th><th>Atasan langsung</th><th>WFH</th><th>Perangkat</th><th><span class="sr-only">Aksi</span></th></tr>
+							<tr>
+								<th class="col-user">Pengguna</th>
+								<th>Peran</th>
+								<th>Atasan langsung</th>
+								<th class="center">WFH</th>
+								<th>Perangkat</th>
+								<th class="num">Aksi</th>
+							</tr>
 						</thead>
 						<tbody>
 							{#each list.items as u (u.id)}
 								<tr class={{ inactive: !u.active }}>
-									<td>
+									<td class="col-user">
 										<div class="person">
 											<Avatar name={u.name} />
-											<div><strong>{u.name}</strong><span>{u.username}{u.user_code ? `, ${u.user_code}` : ''}{u.active ? '' : ', nonaktif'}</span></div>
+											<div>
+												<strong class="user-name">
+													{u.name}
+													{#if !u.active}<span class="cell-badge muted inline-tag">Nonaktif</span>{/if}
+												</strong>
+												<span>{u.username}{u.user_code ? ` · ${u.user_code}` : ''}</span>
+											</div>
 										</div>
 									</td>
-									<td>{roleLabel[u.role]}</td>
-									<td class={{ muted: !u.supervisor_name }}>
-										{u.supervisor_name ?? 'Tidak ada'}
-										{#if u.reports}<span class="muted small block">memimpin {u.reports} orang</span>{/if}
+									<td class="nowrap">
+										<span class={['cell-badge', { blue: u.role === 'admin' || u.role === 'hrd' }]}>
+											{roleLabel[u.role]}
+										</span>
 									</td>
-									<td>{u.can_wfh ? 'Ya' : 'Tidak'}</td>
-									<td>{u.device_required ? (u.device_bound ? 'Terdaftar' : 'Belum ada') : 'Bebas'}</td>
+									<td class="nowrap">
+										<div class="sup-cell">
+											<span class={{ muted: !u.supervisor_name }}>{u.supervisor_name ?? 'Tidak ada'}</span>
+											{#if u.reports}<small class="muted">Memimpin {u.reports} orang</small>{/if}
+										</div>
+									</td>
+									<td class="center nowrap">
+										<span class={['cell-badge', u.can_wfh ? 'blue' : 'muted']}>{u.can_wfh ? 'Ya' : 'Tidak'}</span>
+									</td>
+									<td class="nowrap">
+										{#if !u.device_required}
+											<span class="cell-badge muted">Bebas</span>
+										{:else if u.device_bound}
+											<span class="cell-badge blue">Terdaftar</span>
+										{:else}
+											<span class="cell-badge warn">Belum ada</span>
+										{/if}
+									</td>
 									<td class="row-act">
-										<button class="link" type="button" onclick={() => open(u)}>Ubah</button>
 										{#if u.device_bound}
 											<button class="link" type="button" disabled={act.busy} onclick={() => ((resetUser = u), (resetOpen = true))}>
 												Reset perangkat
 											</button>
 										{/if}
+										<button class="link" type="button" onclick={() => open(u)}>Ubah</button>
 										<button class="link" type="button" onclick={() => ((pwUser = u), (pwOpen = true), (pw.error = null))}>Atur sandi</button>
 									</td>
 								</tr>
@@ -368,24 +413,46 @@
 {/if}
 
 <style>
-	.block {
-		display: block;
-	}
-
-	.notice {
-		margin-bottom: 12px;
-	}
-
 	.split {
 		display: grid;
-		grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+		grid-template-columns: minmax(240px, 272px) minmax(0, 1fr);
 		gap: 16px;
 		align-items: start;
+	}
+
+	.col-user {
+		min-width: 200px;
+	}
+
+	.user-name {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.inline-tag {
+		padding: 1px 6px;
+		font-size: 10.5px;
+	}
+
+	.sup-cell {
+		display: grid;
+		gap: 1px;
+		line-height: 1.35;
+	}
+
+	.sup-cell small {
+		font-size: 11.5px;
+		font-weight: 500;
 	}
 
 	.tree {
 		display: grid;
 		gap: 10px;
+	}
+
+	.notice {
+		margin-bottom: 12px;
 	}
 
 	.tree .card-head {
@@ -407,10 +474,10 @@
 		align-items: center;
 		gap: 6px;
 		width: 100%;
-		min-height: 28px;
-		padding: 2px 6px 2px calc(2px + var(--depth) * 20px);
+		min-height: 30px;
+		padding: 2px 8px 2px calc(4px + var(--depth) * 20px);
 		border: 0;
-		border-radius: var(--r-sm);
+		border-radius: var(--radius);
 		background: none;
 		font: inherit;
 		font-size: 13px;
@@ -434,12 +501,6 @@
 		font-weight: 500;
 	}
 
-	.divider {
-		border: 0;
-		border-top: 1px solid var(--line);
-		margin: 0;
-	}
-
 	.inline-link {
 		font-size: 12px;
 	}
@@ -449,7 +510,7 @@
 	}
 
 	.compact-toolbar {
-		margin-bottom: 10px;
+		margin-bottom: 12px;
 	}
 
 	.foot {
@@ -458,19 +519,6 @@
 
 	tr.inactive td {
 		color: var(--muted);
-	}
-
-	.row-act {
-		white-space: nowrap;
-		text-align: right;
-	}
-
-	.row-act .link {
-		font-size: 12px;
-	}
-
-	.row-act .link + .link {
-		margin-left: 12px;
 	}
 
 	.checks {
@@ -489,7 +537,7 @@
 		align-items: flex-start;
 		gap: 10px;
 		padding: 10px 12px;
-		border-radius: var(--r);
+		border-radius: var(--radius);
 		background: var(--late-soft);
 		color: var(--late);
 		font-size: 12px;
@@ -507,13 +555,13 @@
 		line-height: 1.5;
 	}
 
-	.end {
-		justify-content: flex-end;
-	}
-
-	@media (max-width: 1120px) {
+	@media (max-width: 1360px) {
 		.split {
 			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.tree-list {
+			max-height: 240px;
 		}
 	}
 </style>

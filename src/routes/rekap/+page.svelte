@@ -1,37 +1,30 @@
 <script lang="ts">
-	import { api, get, download } from '#lib/api.js';
-	import { session } from '#lib/session.svelte.js';
-	import { Resource, Action } from '#lib/resource.svelte.js';
-	import { PagedList, pageSizes, type Page } from '#lib/paged.svelte.js';
-	import { dateShort, dateTime, duration, thisMonth, monthLabel, cutoffPeriod } from '#lib/format.js';
-	import type { Recap, Report, EmployeeBalance, Summary, Office } from '#lib/types.js';
-	import Avatar from '#lib/components/Avatar.svelte';
-	import NoAccess from '#lib/components/NoAccess.svelte';
-	import SearchBox from '#lib/components/SearchBox.svelte';
-	import Pagination from '#lib/components/Pagination.svelte';
-	import PagedState from '#lib/components/PagedState.svelte';
+	import { attendanceService, officeService, reportService } from '#lib/services/index.js';
+	import { session } from '#lib/state/session.svelte.js';
+	import { Action, Resource } from '#lib/state/resource.svelte.js';
+	import { PagedList } from '#lib/state/paged.svelte.js';
 	import {
-		Download,
-		FileText,
-		Search,
-		ArrowDown,
-		ArrowUp,
-		Calendar,
-		ChartColumn,
-		ChevronLeft,
-		ChevronRight,
-		ChevronDown
-	} from '@lucide/svelte';
+		cutoffPeriod,
+		dateShort,
+		dateTime,
+		duration,
+		monthLabel,
+		monthShortLabel,
+		thisMonth
+	} from '#lib/utils/format.js';
+	import type { Recap, Report, Summary } from '#lib/types/index.js';
+	import Avatar from '#lib/components/ui/Avatar.svelte';
+	import NoAccess from '#lib/components/ui/NoAccess.svelte';
+	import PagedState from '#lib/components/ui/PagedState.svelte';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import SearchBox from '#lib/components/ui/SearchBox.svelte';
+	import { ArrowDown, ArrowUp, Calendar, ChartColumn, Download, FileText, Search } from '#lib/components/ui/icons.js';
 
 	let month = $state(thisMonth());
 	let year = $derived(Number(month.slice(0, 4)));
-	let monthShort = $derived(
-		new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(`${month}-01T00:00:00`))
-	);
+	let monthShort = $derived(monthShortLabel(month));
 
-	// One report snapshot per period gives everyone's recap (the recap endpoint is
-	// per person); the snapshot is also what Excel exports. The API finds it by period.
-	const office = new Resource(() => get<Office>('/office'));
+	const office = new Resource(() => officeService.getOffice());
 	let period = $derived(office.data ? cutoffPeriod(month, office.data.cutoff_day) : null);
 	let current = $state<{ report: Report; data: Recap } | null>(null);
 	let loadingCurrent = $state(false);
@@ -42,47 +35,41 @@
 		loadingCurrent = true;
 		currentError = null;
 		try {
-			const found = await get<Page<Report>>(`/reports?start_date=${p.start}&end_date=${p.end}&limit=1`);
-			const report = found.items[0];
-			current = report ? { report, data: (await get<{ data: Recap }>(`/reports/${report.id}`)).data } : null;
+			current = await reportService.findByPeriod(p.start, p.end);
 		} catch (e) {
 			currentError = e instanceof Error ? e.message : String(e);
 		} finally {
 			loadingCurrent = false;
 		}
 	}
+
 	$effect(() => {
 		current = null;
 		if (period) open(period);
 	});
 
-	const saved = new PagedList<Report>('/reports', { year: '' }, 'r');
+	const saved = new PagedList<Report>(reportService.endpoint, { year: '' }, 'r');
 	saved.track();
 
 	async function generate() {
 		const ok = await make.run(
-			() => api<{ id: number }>('POST', '/reports', { month, title: `Rekap ${monthLabel(month)}` }),
+			() => reportService.generate({ month, title: `Rekap ${monthLabel(month)}` }),
 			'Rekap dibuat ulang dari data terbaru.'
 		);
 		if (ok && period) await Promise.all([open(period), saved.reload()]);
 	}
 
-	// Remaining annual leave for everyone in the recap, read 100 at a time.
 	let leave = $state(new Map<number, number>());
 	$effect(() => {
 		const y = year;
-		get<Page<EmployeeBalance>>(`/leave-balances?year=${y}&limit=100`)
-			.then(async (first) => {
-				const all = [...first.items];
-				while (all.length < first.total) all.push(...(await get<Page<EmployeeBalance>>(`/leave-balances?year=${y}&limit=100&offset=${all.length}`)).items);
-				leave = new Map(all.map((b) => [b.user_id, b.remaining]));
-			})
+		attendanceService
+			.getAllLeaveBalances(y)
+			.then((map) => (leave = map))
 			.catch(() => (leave = new Map()));
 	});
 
 	const rate = (s: Summary) => (s.working_days ? Math.round(((s.working_days - s.unexcused) / s.working_days) * 100) : 100);
 
-	// Period summary & daily late bar chart matching D5 design.
 	let periodStats = $derived.by(() => {
 		const list = current?.data.summary ?? [];
 		if (!list.length) return null;
@@ -112,13 +99,14 @@
 		return { bars, max, peakCount, peaks };
 	});
 
-	// The snapshot is already in memory, so its table sorts, searches and pages here.
+	// Client-side sort, search, and pagination over the loaded snapshot
 	type Col = 'name' | 'working_days' | 'present' | 'late' | 'unexcused' | 'annual_leave' | 'sick' | 'wfh' | 'overtime_minutes' | 'rate';
 	let sortBy = $state<Col>('unexcused');
 	let desc = $state(true);
 	let query = $state('');
 	let pageNo = $state(1);
 	let size = $state(20);
+
 	const value = (s: Summary, c: Col) => (c === 'rate' ? rate(s) : c === 'name' ? s.name : s[c]);
 	let filtered = $derived(
 		(current?.data.summary ?? []).filter((s) => s.name.toLowerCase().includes(query.trim().toLowerCase()))
@@ -134,20 +122,42 @@
 	let pages = $derived(Math.max(1, Math.ceil(sorted.length / size)));
 	let safePage = $derived(Math.min(pageNo, pages));
 	let shown = $derived(sorted.slice((safePage - 1) * size, safePage * size));
-	let pageNums = $derived.by(() => {
-		const out: (number | null)[] = [];
-		for (let n = 1; n <= pages; n++) {
-			if (n === 1 || n === pages || Math.abs(n - safePage) <= 1) out.push(n);
-			else if (out.at(-1) !== null) out.push(null);
+
+	const clientPager = {
+		get page() {
+			return safePage;
+		},
+		set page(v: number) {
+			pageNo = v;
+		},
+		get pages() {
+			return pages;
+		},
+		get total() {
+			return sorted.length;
+		},
+		get from() {
+			return sorted.length ? (safePage - 1) * size + 1 : 0;
+		},
+		get to() {
+			return Math.min(sorted.length, safePage * size);
+		},
+		get size() {
+			return size;
+		},
+		setSize(next: number) {
+			size = next;
+			pageNo = 1;
 		}
-		return out;
-	});
+	};
+
 	$effect(() => {
 		query;
 		size;
 		current;
 		pageNo = 1;
 	});
+
 	function sortOn(c: Col) {
 		if (sortBy === c) desc = !desc;
 		else {
@@ -155,6 +165,7 @@
 			desc = c !== 'name';
 		}
 	}
+
 	const cols: [Col, string][] = [
 		['working_days', 'Hari kerja'],
 		['present', 'Hadir'],
@@ -192,7 +203,7 @@
 			{#if current}
 				<label class="search-head">
 					<span class="sr-only">Cari karyawan di rekap</span>
-					<Search size={14} strokeWidth={1.75} aria-hidden="true" />
+					<Search size={15} strokeWidth={1.75} aria-hidden="true" />
 					<input type="search" bind:value={query} placeholder="Cari nama karyawan" />
 				</label>
 			{/if}
@@ -201,11 +212,11 @@
 				<span>{monthShort}</span>
 				<input type="month" bind:value={month} max={thisMonth()} />
 			</label>
-			<button class={["btn", { primary: !current }]} type="button" disabled={make.busy || !period} onclick={generate}>
+			<button class={['btn', { primary: !current }]} type="button" disabled={make.busy || !period} onclick={generate}>
 				{make.busy ? 'Membuat…' : current ? 'Buat ulang rekap' : 'Buat rekap'}
 			</button>
 			{#if current}
-				<button class="btn primary" type="button" onclick={() => download(`/reports/${current!.report.id}/export`, `rekap-${month}.xlsx`)}>
+				<button class="btn primary" type="button" onclick={() => reportService.exportExcel(current!.report.id, `rekap-${month}.xlsx`)}>
 					<Download size={16} strokeWidth={1.75} />Unduh Excel
 				</button>
 			{/if}
@@ -236,7 +247,7 @@
 								<div class="bar-col" title="{dateShort(b.date)}: {b.count} terlambat">
 									<div class="bar-track">
 										<span
-											class={["bar-fill", { peak: dailyLate.peakCount > 0 && b.count === dailyLate.peakCount }]}
+											class={['bar-fill', { peak: dailyLate.peakCount > 0 && b.count === dailyLate.peakCount }]}
 											style:height="{b.count === 0 ? 6 : Math.max(12, Math.round((b.count / dailyLate.max) * 100))}%"
 										></span>
 									</div>
@@ -287,8 +298,8 @@
 							<td class="num">{s.working_days}</td>
 							<td class="num">{s.present}</td>
 							<td class="num">{s.wfh}</td>
-							<td class={["num", { warn: s.late > 0 && s.late <= 3, alert: s.late > 3, muted: s.late === 0 }]}>{s.late}</td>
-							<td class={["num", { alert: s.unexcused > 0, muted: s.unexcused === 0 }]}>{s.unexcused}</td>
+							<td class={['num', { warn: s.late > 0 && s.late <= 3, alert: s.late > 3, muted: s.late === 0 }]}>{s.late}</td>
+							<td class={['num', { alert: s.unexcused > 0, muted: s.unexcused === 0 }]}>{s.unexcused}</td>
 							<td class="num">{s.annual_leave}</td>
 							<td class="num">{s.sick}</td>
 							<td class="num">{s.overtime_minutes ? duration(s.overtime_minutes) : '-'}</td>
@@ -300,37 +311,7 @@
 					{/each}
 				</tbody>
 			</table>
-			{#if sorted.length}
-				<nav class="pager" aria-label="Halaman rekap">
-					<p class="range">
-						{((safePage - 1) * size + 1).toLocaleString('id-ID')} sampai {Math.min(sorted.length, safePage * size).toLocaleString('id-ID')} dari {sorted.length.toLocaleString('id-ID')} karyawan
-					</p>
-					<div class="pages">
-						<button type="button" class="step" disabled={safePage <= 1} onclick={() => pageNo--} aria-label="Halaman sebelumnya">
-							<ChevronLeft size={16} strokeWidth={1.75} />
-						</button>
-						{#each pageNums as n, i (n ?? `gap-${i}`)}
-							{#if n === null}
-								<span class="gap" aria-hidden="true">…</span>
-							{:else}
-								<button type="button" aria-current={n === safePage ? 'page' : undefined} onclick={() => (pageNo = n)} aria-label="Halaman {n}">{n}</button>
-							{/if}
-						{/each}
-						<button type="button" class="step" disabled={safePage >= pages} onclick={() => pageNo++} aria-label="Halaman berikutnya">
-							<ChevronRight size={16} strokeWidth={1.75} />
-						</button>
-					</div>
-					<label class="size">
-						<span>Per halaman</span>
-						<span class="select-wrap">
-							<select bind:value={size}>
-								{#each pageSizes as s (s)}<option value={s}>{s}</option>{/each}
-							</select>
-							<ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
-						</span>
-					</label>
-				</nav>
-			{/if}
+			<Pagination list={clientPager} noun="karyawan" />
 		</div>
 	{:else if period}
 		<div class="card empty-recap">
@@ -376,7 +357,7 @@
 							<strong>{r.title}</strong>
 							<span>{dateShort(r.start_date)} sampai {dateShort(r.end_date)} {r.end_date.slice(0, 4)}, dibuat {r.generated_by_name}</span>
 						</div>
-						<button class="link excel-link" type="button" onclick={() => download(`/reports/${r.id}/export`, `laporan-${r.id}.xlsx`)}>
+						<button class="link excel-link" type="button" onclick={() => reportService.exportExcel(r.id, `laporan-${r.id}.xlsx`)}>
 							<Download size={14} strokeWidth={2} />Excel
 						</button>
 					</li>
@@ -398,22 +379,23 @@
 		position: relative;
 		display: inline-flex;
 		align-items: center;
-		width: min(260px, 100%);
+		width: 240px;
+		max-width: 100%;
 		color: var(--muted);
 	}
 
 	.search-head :global(svg) {
 		position: absolute;
-		left: 11px;
+		left: 12px;
 		pointer-events: none;
 	}
 
 	.search-head input {
-		min-height: 34px;
-		padding: 6px 10px 6px 30px;
+		min-height: 40px;
+		padding: 8px 12px 8px 36px;
 		border-width: 1px;
-		border-radius: var(--r-md);
-		font-size: 12px;
+		border-radius: var(--radius);
+		font-size: 13px;
 		font-weight: 400;
 	}
 
@@ -458,7 +440,7 @@
 
 	.bar-fill {
 		width: 100%;
-		border-radius: 4px 4px 2px 2px;
+		border-radius: 6px 6px 2px 2px;
 		background: var(--blue);
 	}
 
@@ -528,7 +510,7 @@
 		place-items: center;
 		width: 48px;
 		height: 48px;
-		border-radius: 50%;
+		border-radius: var(--radius-full);
 		background: var(--blue-soft);
 		color: var(--blue);
 	}
@@ -565,12 +547,12 @@
 	}
 
 	.year-input {
-		width: 96px;
-		min-height: 34px;
-		padding: 4px 10px;
+		width: 100px;
+		min-height: 40px;
+		padding: 6px 12px;
 		border-width: 1px;
-		border-radius: var(--r-md);
-		font-size: 12px;
+		border-radius: var(--radius);
+		font-size: 13px;
 	}
 
 	.report-list {
@@ -626,7 +608,7 @@
 	.history-pager {
 		margin: 0 -16px -16px;
 		overflow: hidden;
-		border-radius: 0 0 var(--r-card) var(--r-card);
+		border-radius: 0 0 var(--radius) var(--radius);
 	}
 
 	.sort {
@@ -643,105 +625,6 @@
 
 	.sort:hover {
 		color: var(--ink);
-	}
-
-	.pager {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		flex-wrap: wrap;
-		padding: 10px 14px;
-		border-top: 1px solid var(--line);
-		background: var(--white);
-		font-size: 13px;
-	}
-
-	.range {
-		color: var(--muted);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.pages {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-	}
-
-	.pages button {
-		min-width: 32px;
-		height: 32px;
-		padding: 0 8px;
-		border: 1px solid transparent;
-		border-radius: var(--r-md);
-		background: none;
-		font: inherit;
-		font-size: 13px;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		color: var(--ink);
-		cursor: pointer;
-	}
-
-	.pages button:hover:not(:disabled) {
-		border-color: var(--line);
-	}
-
-	.pages button[aria-current='page'] {
-		background: var(--blue);
-		color: var(--white);
-	}
-
-	.pages .step {
-		display: grid;
-		place-items: center;
-		border-color: var(--line);
-		color: var(--label);
-	}
-
-	.pages button:disabled {
-		color: #a9b2c1;
-		cursor: not-allowed;
-	}
-
-	.gap {
-		padding: 0 4px;
-		color: var(--muted);
-	}
-
-	.size {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		color: var(--muted);
-		white-space: nowrap;
-	}
-
-	.select-wrap {
-		position: relative;
-		display: inline-flex;
-		align-items: center;
-		color: var(--label);
-	}
-
-	.select-wrap select {
-		appearance: none;
-		width: auto;
-		min-width: 57px;
-		min-height: 32px;
-		padding: 0 26px 0 10px;
-		border: 1px solid var(--line);
-		border-radius: var(--r-md);
-		font-size: 13px;
-		font-weight: 700;
-		color: var(--ink);
-		cursor: pointer;
-	}
-
-	.select-wrap :global(svg) {
-		position: absolute;
-		right: 8px;
-		pointer-events: none;
 	}
 
 	@media (max-width: 980px) {

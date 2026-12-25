@@ -4,7 +4,7 @@ import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
 	// API_PROXY is the Hadirku API used by `pnpm dev` (default: local server).
-	const env = loadEnv(mode, process.cwd(), '');
+	const env = loadEnv(mode, '.', '');
 	return {
 		plugins: [
 			sveltekit({
@@ -17,6 +17,11 @@ export default defineConfig(({ mode }) => {
 				adapter: adapter({ fallback: '200.html' })
 			})
 		],
+		optimizeDeps: {
+			// Prevent Vite from pre-bundling all ~5,000 icons in @lucide/svelte during dev
+			// (avoids Windows/OneDrive file lock errors and makes startup instant).
+			exclude: ['@lucide/svelte']
+		},
 		server: {
 			proxy: {
 				'/api': env.API_PROXY ?? 'http://127.0.0.1:8080'

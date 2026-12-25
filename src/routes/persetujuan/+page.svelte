@@ -1,23 +1,23 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import { api, get, download } from '#lib/api.js';
-	import { session } from '#lib/session.svelte.js';
-	import { Action } from '#lib/resource.svelte.js';
-	import { PagedList } from '#lib/paged.svelte.js';
-	import { dateShort, dateLong, dateTime, initials } from '#lib/format.js';
-	import type { PendingApproval, DecidedApproval, ApprovalStep } from '#lib/types.js';
-	import Avatar from '#lib/components/Avatar.svelte';
-	import StatusChip from '#lib/components/StatusChip.svelte';
-	import ApprovalSteps from '#lib/components/ApprovalSteps.svelte';
-	import SearchBox from '#lib/components/SearchBox.svelte';
-	import Pagination from '#lib/components/Pagination.svelte';
-	import PagedState from '#lib/components/PagedState.svelte';
-	import { Check, X, Paperclip, Funnel, ChevronRight } from '@lucide/svelte';
+	import { fileService, submissionService } from '#lib/services/index.js';
+	import { session } from '#lib/state/session.svelte.js';
+	import { Action } from '#lib/state/resource.svelte.js';
+	import { PagedList } from '#lib/state/paged.svelte.js';
+	import { dateLong, dateShort, dateTime, initials } from '#lib/utils/format.js';
+	import type { ApprovalStep, DecidedApproval, PendingApproval } from '#lib/types/index.js';
+	import Avatar from '#lib/components/ui/Avatar.svelte';
+	import PagedState from '#lib/components/ui/PagedState.svelte';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import SearchBox from '#lib/components/ui/SearchBox.svelte';
+	import StatusChip from '#lib/components/ui/StatusChip.svelte';
+	import ApprovalSteps from '#lib/components/domain/ApprovalSteps.svelte';
+	import { Check, ChevronRight, Funnel, Paperclip, X } from '#lib/components/ui/icons.js';
 
 	let tab = $state<'pending' | 'decided'>(page.url.searchParams.get('tab') === 'decided' ? 'decided' : 'pending');
-	const pending = new PagedList<PendingApproval>('/approvals', { kind: '', sort: 'oldest' });
-	const decided = new PagedList<DecidedApproval>('/approvals/decided', { kind: '', decision: '' }, 'd');
+	const pending = new PagedList<PendingApproval>(submissionService.pendingApprovalsEndpoint, { kind: '', sort: 'oldest' });
+	const decided = new PagedList<DecidedApproval>(submissionService.decidedApprovalsEndpoint, { kind: '', decision: '' }, 'd');
 	pending.track();
 	decided.track();
 	let list = $derived(tab === 'pending' ? pending : decided);
@@ -35,28 +35,30 @@
 	let selectedId = $state<number | null>(null);
 	let selected = $derived(rows.find((r) => r.id === selectedId) ?? rows[0]);
 
-	// The full step list says whether this decision is the last one.
 	let steps = $state<ApprovalStep[]>([]);
 	$effect(() => {
 		const id = selected?.id;
 		steps = [];
-		if (id) get<ApprovalStep[]>(`/submissions/${id}/approvals`).then((s) => (steps = s)).catch(() => {});
+		if (id) submissionService.getApprovalSteps(id).then((s) => (steps = s)).catch(() => {});
 	});
-	let finalStep = $derived(steps.length > 0 && selected !== undefined && 'step' in selected && steps.at(-1)!.step === selected.step);
+	let finalStep = $derived(
+		steps.length > 0 && selected !== undefined && 'step' in selected && steps.at(-1)!.step === selected.step
+	);
 
 	const label = (s: PendingApproval) => (s.kind === 'overtime' ? 'Lembur' : (s.absence_type_name ?? 'Izin'));
-	let meBadge = $derived(session.me ? `${initials(session.me.name)} ${session.me.role === 'hrd' ? 'HRD' : 'Atasan'}` : 'HRD');
+	let meBadge = $derived(
+		session.me ? `${initials(session.me.name)} ${session.me.role === 'hrd' ? 'HRD' : 'Atasan'}` : 'HRD'
+	);
 
 	const act = new Action();
 	async function decide(s: PendingApproval, status: 'approved' | 'rejected') {
 		const verb = status === 'approved' ? 'disetujui' : 'ditolak';
 		const ok = await act.run(
-			() => api('POST', `/submissions/${s.id}/decision`, { status }),
+			() => submissionService.decide(s.id, { status }),
 			`${label(s)} ${s.user_name} ${verb}.`
 		);
 		if (ok) {
 			selectedId = null;
-			// Decisions remove the row from this page; the next row on the page becomes selected.
 			await Promise.all([pending.reload(), decided.reload(), session.refreshPending()]);
 		}
 	}
@@ -77,7 +79,7 @@
 		{#key tab}
 			<SearchBox list={list as PagedList<unknown, unknown>} compact label="Cari pengajuan" placeholder="Cari nama, alasan, atau jenis izin" />
 		{/key}
-		<div class="pills head-pills" role="group" aria-label="Tampilan">
+		<div class="pills" role="group" aria-label="Tampilan">
 			<button type="button" aria-pressed={tab === 'pending'} onclick={() => show('pending')}>
 				Perlu persetujuan saya <span class="count">{session.pending.toLocaleString('id-ID')}</span>
 			</button>
@@ -137,9 +139,9 @@
 									</span>
 								</button>
 							</td>
-							<td>{label(s)}</td>
-							<td>{dateShort(s.work_date)}</td>
-							<td>
+							<td class="nowrap">{label(s)}</td>
+							<td class="nowrap">{dateShort(s.work_date)}</td>
+							<td class="nowrap">
 								{#if 'decision' in s}
 									<StatusChip status={(s as DecidedApproval).decision} />
 								{:else}
@@ -197,7 +199,7 @@
 			{/if}
 
 			{#if selected.attachment}
-				<button class="btn sm attach-btn" type="button" onclick={() => download(`/uploads/${selected!.attachment}`, 'lampiran')}>
+				<button class="btn sm attach-btn" type="button" onclick={() => fileService.downloadAttachment(selected!.attachment)}>
 					<Paperclip size={15} strokeWidth={1.75} />Unduh lampiran ({selected.attachment})
 				</button>
 			{/if}
@@ -228,10 +230,6 @@
 </div>
 
 <style>
-	.head-pills {
-		margin-bottom: 0;
-	}
-
 	.notice {
 		margin-bottom: 12px;
 	}
@@ -312,7 +310,7 @@
 
 	.reason {
 		padding: 10px 12px;
-		border-radius: var(--r-md);
+		border-radius: var(--radius);
 		background: var(--mist);
 		font-size: 13px;
 		overflow-wrap: anywhere;
@@ -324,7 +322,7 @@
 		justify-content: space-between;
 		gap: 10px;
 		padding: 12px;
-		border-radius: var(--r);
+		border-radius: var(--radius);
 		background: var(--mist);
 	}
 
@@ -353,12 +351,6 @@
 		justify-self: start;
 	}
 
-	.divider {
-		border: 0;
-		border-top: 1px solid var(--line);
-		margin: 0;
-	}
-
 	.detail h2 {
 		font-size: 12px;
 		font-weight: 700;
@@ -367,7 +359,7 @@
 
 	.decided-banner {
 		padding: 10px 12px;
-		border-radius: var(--r-md);
+		border-radius: var(--radius);
 		background: var(--blue-soft);
 		color: var(--blue-ink);
 		font-size: 12px;

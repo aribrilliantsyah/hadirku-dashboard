@@ -1,5 +1,5 @@
 import raw from './data.json';
-import { minutesBetween } from '#lib/format.js';
+import { minutesBetween } from '#lib/utils/format.js';
 import type {
 	AbsenceType,
 	ApprovalStep,
@@ -25,7 +25,7 @@ import type {
 	Summary,
 	TeamMember,
 	UserListItem
-} from '#lib/types.js';
+} from '#lib/types/index.js';
 
 export interface DummyCredential {
 	id: number;

@@ -1,22 +1,27 @@
 <script lang="ts">
-	import { get } from '#lib/api.js';
-	import { session } from '#lib/session.svelte.js';
-	import { Resource } from '#lib/resource.svelte.js';
-	import { PagedList } from '#lib/paged.svelte.js';
-	import { time, todayISO, dateLong } from '#lib/format.js';
-	import type { MonitorRow, Office, StateCounts } from '#lib/types.js';
-	import Avatar from '#lib/components/Avatar.svelte';
-	import StatusChip from '#lib/components/StatusChip.svelte';
-	import Workday from '#lib/components/Workday.svelte';
-	import NoAccess from '#lib/components/NoAccess.svelte';
-	import SearchBox from '#lib/components/SearchBox.svelte';
-	import Pagination from '#lib/components/Pagination.svelte';
-	import PagedState from '#lib/components/PagedState.svelte';
+	import { attendanceService, officeService } from '#lib/services/index.js';
+	import { session } from '#lib/state/session.svelte.js';
+	import { Resource } from '#lib/state/resource.svelte.js';
+	import { PagedList } from '#lib/state/paged.svelte.js';
+	import { dateLong, dateShort, time, todayISO } from '#lib/utils/format.js';
+	import type { MonitorRow, StateCounts } from '#lib/types/index.js';
+	import Avatar from '#lib/components/ui/Avatar.svelte';
+	import NoAccess from '#lib/components/ui/NoAccess.svelte';
+	import PagedState from '#lib/components/ui/PagedState.svelte';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import SearchBox from '#lib/components/ui/SearchBox.svelte';
+	import StatusChip from '#lib/components/ui/StatusChip.svelte';
+	import Workday from '#lib/components/domain/Workday.svelte';
+	import { Calendar } from '#lib/components/ui/icons.js';
 
-	const office = new Resource(() => get<Office>('/office'));
-	// The date is a filter like the others, so it lives in the URL and resets the page.
-	const list = new PagedList<MonitorRow, { counts: StateCounts }>('/attendance/monitor', { date: todayISO(), state: '', sort: 'followup' });
+	const office = new Resource(() => officeService.getOffice());
+	const list = new PagedList<MonitorRow, { counts: StateCounts }>(attendanceService.monitorEndpoint, {
+		date: todayISO(),
+		state: '',
+		sort: 'followup'
+	});
 	list.track();
+
 	let day = $derived(list.filters.date || todayISO());
 	let isToday = $derived(day === todayISO());
 	let counts = $derived(list.extra?.counts);
@@ -47,14 +52,16 @@
 		</div>
 		<div class="head-controls">
 			<SearchBox {list} compact label="Cari karyawan" placeholder="Cari nama karyawan atau atasan" />
-			<input
-				class="date-input"
-				type="date"
-				aria-label="Tanggal kehadiran"
-				value={day}
-				max={todayISO()}
-				onchange={(e) => list.setFilter('date', e.currentTarget.value || todayISO())}
-			/>
+			<label class="month-chip" aria-label="Tanggal kehadiran">
+				<Calendar size={14} strokeWidth={1.75} aria-hidden="true" />
+				<span>{dateShort(day)} {day.slice(0, 4)}</span>
+				<input
+					type="date"
+					value={day}
+					max={todayISO()}
+					onchange={(e) => list.setFilter('date', e.currentTarget.value || todayISO())}
+				/>
+			</label>
 		</div>
 	</div>
 
@@ -113,14 +120,14 @@
 					{#each list.items as r (r.user_id)}
 						<tr class={{ missing: r.state === 'missing' }}>
 							<td><div class="person"><Avatar name={r.name} /><strong>{r.name}</strong></div></td>
-							<td class={{ muted: !r.supervisor_name }}>{r.supervisor_name ?? 'Tanpa atasan'}</td>
-							<td>
+							<td class={['nowrap', { muted: !r.supervisor_name }]}>{r.supervisor_name ?? 'Tanpa atasan'}</td>
+							<td class="nowrap">
 								<StatusChip status={chip[r.state]} />
 								{#if r.absence}<span class="muted small">{r.absence}</span>{:else if r.late_minutes}<span class="muted small">{r.late_minutes} mnt</span>{/if}
 							</td>
-							<td class={{ muted: !r.mode }}>{r.mode ? r.mode.toUpperCase() : '-'}</td>
-							<td class={{ muted: !r.check_in }}>{r.check_in ? time(r.check_in) : '-'}</td>
-							<td class={{ muted: !r.check_out }}>{r.check_in ? time(r.check_out) : '-'}</td>
+							<td class={['nowrap', { muted: !r.mode }]}>{r.mode ? r.mode.toUpperCase() : '-'}</td>
+							<td class={['mono', { muted: !r.check_in }]}>{r.check_in ? time(r.check_in) : '-'}</td>
+							<td class={['mono', { muted: !r.check_out }]}>{r.check_in ? time(r.check_out) : '-'}</td>
 							<td class="bar">
 								{#if office.data}
 									<Workday
@@ -144,23 +151,13 @@
 {/if}
 
 <style>
-	.date-input {
-		width: auto;
-		min-height: 34px;
-		padding: 4px 10px;
-		border-width: 1px;
-		border-radius: var(--r-md);
-		font-size: 12px;
-		font-weight: 700;
-	}
-
 	.summary-strip {
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 		margin-bottom: 14px;
 		background: var(--white);
 		border: 1px solid var(--line);
-		border-radius: var(--r-card);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
@@ -219,38 +216,29 @@
 		color: var(--muted);
 	}
 
-	.filter-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		flex-wrap: wrap;
-		margin-bottom: 12px;
-	}
-
-	.filter-bar .pills {
-		margin-bottom: 0;
-	}
-
 	.sort-inline {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
 	}
 
 	.sort-inline select {
 		width: auto;
-		min-height: 30px;
-		padding: 2px 8px;
+		min-height: 36px;
+		padding: 4px 36px 4px 12px;
 		border-width: 1px;
-		border-radius: var(--r-md);
-		font-size: 12px;
+		border-radius: var(--radius);
+		font-size: 13px;
 		font-weight: 600;
 		color: var(--label);
 	}
 
 	tr.missing td {
 		background: var(--error-row);
+	}
+
+	tr.missing:hover td {
+		background: #fbe9e9;
 	}
 
 	th.bar,
