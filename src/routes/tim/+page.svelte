@@ -92,7 +92,7 @@
 			{/snippet}
 			<table>
 				<thead>
-					<tr><th>Anggota</th><th>Masuk</th><th>Pulang</th><th class="bar">Jam kerja</th><th>Lembur hari ini</th><th>Status</th><th class="num">Aksi</th></tr>
+					<tr><th>Anggota</th><th>Masuk</th><th>Pulang</th><th class="bar">Jam kerja</th><th>Lembur hari ini</th><th>Status</th><th>Aksi</th></tr>
 				</thead>
 				<tbody>
 					{#each list.items as m (m.id)}

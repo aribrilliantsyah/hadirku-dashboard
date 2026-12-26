@@ -6,6 +6,7 @@
 	import { PagedList } from '#lib/state/paged.svelte.js';
 	import { dateLong, dateShort, duration, initials, minutesBetween, time, todayISO } from '#lib/utils/format.js';
 	import type { Kind, NamedSubmission } from '#lib/types/index.js';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import PagedState from '#lib/components/ui/PagedState.svelte';
 	import Pagination from '#lib/components/ui/Pagination.svelte';
@@ -126,11 +127,21 @@
 	// Detail drawer & row actions
 	let detail = $state<NamedSubmission | null>(null);
 	let detailOpen = $state(false);
+	let cancelTarget = $state<NamedSubmission | null>(null);
+	let cancelOpen = $state(false);
 	const act = new Action();
 
-	async function cancel(s: NamedSubmission) {
-		if (!confirm(`Batalkan pengajuan ${label(s).toLowerCase()} tanggal ${dateShort(s.work_date)}?`)) return;
+	function askCancel(s: NamedSubmission) {
+		cancelTarget = s;
+		cancelOpen = true;
+	}
+
+	async function confirmCancel() {
+		if (!cancelTarget) return;
+		const s = cancelTarget;
 		if (await act.run(() => submissionService.cancel(s.id), 'Pengajuan dibatalkan.')) {
+			cancelOpen = false;
+			cancelTarget = null;
 			detailOpen = false;
 			list.reload();
 		}
@@ -206,7 +217,7 @@
 		{/snippet}
 		<table>
 			<thead>
-				<tr><th>Jenis</th><th>Tanggal</th><th>Diajukan oleh</th><th>Tahap persetujuan</th><th>Status</th><th class="num">Aksi</th></tr>
+				<tr><th>Jenis</th><th>Tanggal</th><th>Diajukan oleh</th><th>Tahap persetujuan</th><th>Status</th><th>Aksi</th></tr>
 			</thead>
 			<tbody>
 				{#each list.items as s (s.id)}
@@ -227,7 +238,7 @@
 								<button class="link" type="button" disabled={act.busy} onclick={() => overtime(s, 'end')}>Akhiri lembur</button>
 							{/if}
 							{#if s.status === 'pending'}
-								<button class="link danger" type="button" disabled={act.busy} onclick={() => cancel(s)}>Batalkan</button>
+								<button class="link danger" type="button" disabled={act.busy} onclick={() => askCancel(s)}>Batalkan</button>
 							{/if}
 							<button class="link" type="button" onclick={() => ((detail = s), (detailOpen = true))}>Detail</button>
 						</td>
@@ -317,12 +328,31 @@
 			<div class="actions end">
 				<button class="btn" type="button" onclick={() => (detailOpen = false)}>Tutup</button>
 				{#if detail.status === 'pending'}
-					<button class="btn danger-outline" type="button" disabled={act.busy} onclick={() => cancel(detail!)}>Batalkan pengajuan</button>
+					<button class="btn danger-outline" type="button" disabled={act.busy} onclick={() => askCancel(detail!)}>Batalkan pengajuan</button>
 				{/if}
 			</div>
 		</div>
 	{/if}
 </Dialog>
+
+<ConfirmDialog
+	bind:open={cancelOpen}
+	title="Batalkan pengajuan?"
+	message="Apakah Anda yakin ingin membatalkan pengajuan ini?"
+	description="Pengajuan yang dibatalkan tidak akan diproses oleh atasan maupun HRD. Anda tetap dapat membuat pengajuan baru kapan saja."
+	details={cancelTarget
+		? [
+				{ label: 'Jenis', value: label(cancelTarget) },
+				{ label: 'Tanggal', value: dateLong(cancelTarget.work_date) },
+				{ label: 'Alasan', value: cancelTarget.reason, wide: true }
+			]
+		: []}
+	confirmLabel="Ya, batalkan"
+	cancelLabel="Kembali"
+	busyLabel="Membatalkan…"
+	busy={act.busy}
+	onconfirm={confirmCancel}
+/>
 
 <style>
 	.modal-pills {

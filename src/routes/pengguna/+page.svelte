@@ -264,9 +264,9 @@
 								<th class="col-user">Pengguna</th>
 								<th>Peran</th>
 								<th>Atasan langsung</th>
-								<th class="center">WFH</th>
+								<th>WFH</th>
 								<th>Perangkat</th>
-								<th class="num">Aksi</th>
+								<th>Aksi</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -295,7 +295,7 @@
 											{#if u.reports}<small class="muted">Memimpin {u.reports} orang</small>{/if}
 										</div>
 									</td>
-									<td class="center nowrap">
+									<td class="nowrap">
 										<span class={['cell-badge', u.can_wfh ? 'blue' : 'muted']}>{u.can_wfh ? 'Ya' : 'Tidak'}</span>
 									</td>
 									<td class="nowrap">

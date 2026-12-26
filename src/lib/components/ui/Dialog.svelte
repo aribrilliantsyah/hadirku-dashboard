@@ -9,6 +9,7 @@
 		width = 520,
 		children
 	}: { open: boolean; title: string; width?: number; children: Snippet } = $props();
+	const titleId = $props.id();
 	let dialog: HTMLDialogElement;
 
 	$effect(() => {
@@ -17,9 +18,9 @@
 	});
 </script>
 
-<dialog bind:this={dialog} style:--w="{width}px" onclose={() => (open = false)} aria-labelledby="dialog-title">
+<dialog bind:this={dialog} style:--w="{width}px" onclose={() => (open = false)} aria-labelledby={titleId}>
 	<header>
-		<h2 id="dialog-title">{title}</h2>
+		<h2 id={titleId}>{title}</h2>
 		<button class="close" type="button" aria-label="Tutup" onclick={() => (open = false)}>
 			<X size={18} strokeWidth={1.75} />
 		</button>

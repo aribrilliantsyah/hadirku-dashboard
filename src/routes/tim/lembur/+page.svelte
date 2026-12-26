@@ -6,6 +6,7 @@
 	import { dateLong, dateShort, duration, minutesBetween, time, todayISO } from '#lib/utils/format.js';
 	import type { NamedSubmission } from '#lib/types/index.js';
 	import Avatar from '#lib/components/ui/Avatar.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import NoAccess from '#lib/components/ui/NoAccess.svelte';
 	import PagedState from '#lib/components/ui/PagedState.svelte';
@@ -47,9 +48,20 @@
 	}
 
 	const act = new Action();
-	async function cancel(s: NamedSubmission) {
-		if (!confirm(`Batalkan lembur ${s.user_name} tanggal ${dateShort(s.work_date)}?`)) return;
-		if (await act.run(() => submissionService.cancel(s.id), 'Pengajuan lembur dibatalkan.')) list.reload();
+	let cancelTarget = $state<NamedSubmission | null>(null);
+	let cancelOpen = $state(false);
+	function askCancel(s: NamedSubmission) {
+		cancelTarget = s;
+		cancelOpen = true;
+	}
+	async function confirmCancel() {
+		if (!cancelTarget) return;
+		const s = cancelTarget;
+		if (await act.run(() => submissionService.cancel(s.id), 'Pengajuan lembur dibatalkan.')) {
+			cancelOpen = false;
+			cancelTarget = null;
+			list.reload();
+		}
 	}
 
 	let detail = $state<NamedSubmission | null>(null);
@@ -170,7 +182,7 @@
 					{/snippet}
 					<table>
 						<thead>
-							<tr><th>Untuk</th><th>Tanggal</th><th>Jam</th><th>Status</th><th class="num">Aksi</th></tr>
+							<tr><th>Untuk</th><th>Tanggal</th><th>Jam</th><th>Status</th><th>Aksi</th></tr>
 						</thead>
 						<tbody>
 							{#each list.items as s (s.id)}
@@ -197,7 +209,7 @@
 									<td class="nowrap"><StatusChip status={s.status} /></td>
 									<td class="row-act">
 										{#if s.status === 'pending'}
-											<button class="link danger" type="button" disabled={act.busy} onclick={() => cancel(s)}>Batalkan</button>
+											<button class="link danger" type="button" disabled={act.busy} onclick={() => askCancel(s)}>Batalkan</button>
 										{/if}
 										<button class="link" type="button" onclick={() => ((detail = s), (detailOpen = true))}>Tahap</button>
 									</td>
@@ -236,6 +248,25 @@
 			</div>
 		{/if}
 	</Dialog>
+
+	<ConfirmDialog
+		bind:open={cancelOpen}
+		title="Batalkan lembur tim?"
+		message="Apakah Anda yakin ingin membatalkan pengajuan lembur ini?"
+		description="Pengajuan lembur yang dibatalkan tidak akan diproses lagi dan anggota tim tidak dapat memulai sesi lembur ini."
+		details={cancelTarget
+			? [
+					{ label: 'Anggota', value: cancelTarget.user_name },
+					{ label: 'Tanggal', value: dateLong(cancelTarget.work_date) },
+					{ label: 'Pekerjaan', value: cancelTarget.reason, wide: true }
+				]
+			: []}
+		confirmLabel="Ya, batalkan"
+		cancelLabel="Kembali"
+		busyLabel="Membatalkan…"
+		busy={act.busy}
+		onconfirm={confirmCancel}
+	/>
 {/if}
 
 <style>

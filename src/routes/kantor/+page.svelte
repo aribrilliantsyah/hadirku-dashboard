@@ -5,6 +5,7 @@
 	import { PagedList } from '#lib/state/paged.svelte.js';
 	import { dateLong, todayISO } from '#lib/utils/format.js';
 	import type { AbsenceType, Holiday, Office } from '#lib/types/index.js';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import Loaded from '#lib/components/ui/Loaded.svelte';
 	import NoAccess from '#lib/components/ui/NoAccess.svelte';
@@ -93,9 +94,20 @@
 			holidays.reload();
 		}
 	}
-	async function removeDay(h: Holiday) {
-		if (!confirm(`Hapus ${h.name} (${dateLong(h.work_date)}) dari hari libur?`)) return;
-		if (await dayAct.run(() => officeService.deleteHoliday(h.work_date))) holidays.reload();
+	let deleteDayTarget = $state<Holiday | null>(null);
+	let deleteDayOpen = $state(false);
+	function askRemoveDay(h: Holiday) {
+		deleteDayTarget = h;
+		deleteDayOpen = true;
+	}
+	async function confirmRemoveDay() {
+		if (!deleteDayTarget) return;
+		const h = deleteDayTarget;
+		if (await dayAct.run(() => officeService.deleteHoliday(h.work_date), 'Hari libur dihapus.')) {
+			deleteDayOpen = false;
+			deleteDayTarget = null;
+			holidays.reload();
+		}
 	}
 </script>
 
@@ -226,7 +238,7 @@
 								<Calendar size={16} strokeWidth={1.75} aria-hidden="true" />
 								<strong>{dateLong(h.work_date)}</strong>
 								<span class="muted">{h.name}</span>
-								<button class="icon-btn" type="button" aria-label="Hapus {h.name}" disabled={dayAct.busy} onclick={() => removeDay(h)}>
+								<button class="icon-btn" type="button" aria-label="Hapus {h.name}" disabled={dayAct.busy} onclick={() => askRemoveDay(h)}>
 									<X size={14} strokeWidth={1.75} />
 								</button>
 							</li>
@@ -287,6 +299,24 @@
 			</form>
 		</div>
 	</Dialog>
+
+	<ConfirmDialog
+		bind:open={deleteDayOpen}
+		title="Hapus hari libur?"
+		message="Apakah Anda yakin ingin menghapus tanggal ini dari daftar hari libur?"
+		description="Tanggal yang dihapus akan dihitung kembali sebagai hari kerja biasa untuk seluruh karyawan."
+		details={deleteDayTarget
+			? [
+					{ label: 'Hari libur', value: deleteDayTarget.name },
+					{ label: 'Tanggal', value: dateLong(deleteDayTarget.work_date) }
+				]
+			: []}
+		confirmLabel="Ya, hapus"
+		cancelLabel="Kembali"
+		busyLabel="Menghapus…"
+		busy={dayAct.busy}
+		onconfirm={confirmRemoveDay}
+	/>
 {/if}
 
 <style>

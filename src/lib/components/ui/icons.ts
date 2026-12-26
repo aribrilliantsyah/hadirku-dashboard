@@ -25,6 +25,8 @@ export { default as Plus } from '@lucide/svelte/icons/plus';
 export { default as Search } from '@lucide/svelte/icons/search';
 export { default as Smartphone } from '@lucide/svelte/icons/smartphone';
 export { default as Timer } from '@lucide/svelte/icons/timer';
+export { default as Trash2 } from '@lucide/svelte/icons/trash-2';
+export { default as TriangleAlert } from '@lucide/svelte/icons/triangle-alert';
 export { default as UserPlus } from '@lucide/svelte/icons/user-plus';
 export { default as Users } from '@lucide/svelte/icons/users';
 export { default as X } from '@lucide/svelte/icons/x';
